@@ -1,6 +1,16 @@
+import type { Metadata } from "next"
 import { BookOpen, ArrowRight, Code2, Zap, Layers } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Guides & Tutorials",
+  description:
+    "Step-by-step developer guides for setting up Pinglet web push, glassmorphism cards, SSE streams, and custom notification workflows.",
+  path: "/guides",
+  keywords: ["Pinglet guides", "web push tutorial", "in-app notification tutorial"],
+})
 
 const guides = [
   {

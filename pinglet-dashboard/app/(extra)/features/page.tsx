@@ -1,6 +1,21 @@
+import type { Metadata } from "next"
 import { Bell, Zap, Shield, Palette, Code2, Globe, BarChart3, Layers, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Features",
+  description:
+    "Explore Pinglet features: browser push, in-app toast, glassmorphism overlays, custom HTML templates, visual flow builder, webhooks, and analytics.",
+  path: "/features",
+  keywords: [
+    "Pinglet features",
+    "glassmorphism notifications",
+    "browser push service",
+    "notification flow builder",
+  ],
+})
 
 const features = [
   {

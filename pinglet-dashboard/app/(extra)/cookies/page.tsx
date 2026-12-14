@@ -1,3 +1,13 @@
+import type { Metadata } from "next"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Cookie Policy",
+  description:
+    "How Pinglet (pinglet.enjoys.in) uses essential and analytics cookies to keep your notification dashboard fast and secure.",
+  path: "/cookies",
+})
+
 export default function CookiesPage() {
   return (
     <div className="min-h-screen">

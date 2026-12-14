@@ -1,10 +1,7 @@
 import type { MetadataRoute } from "next"
+import { SITE_URL } from "@/lib/seo"
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_ENV === "DEV"
-    ? "http://localhost:3000"
-    : "https://pinglet.enjoys.in"
-
   return {
     rules: [
       {
@@ -13,6 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/u/", "/api/", "/auth/", "/reset-password/", "/forgot-password/"],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
   }
 }

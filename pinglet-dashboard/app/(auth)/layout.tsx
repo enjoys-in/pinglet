@@ -1,6 +1,15 @@
 import type React from "react"
+import type { Metadata } from "next"
 import Link from "next/link"
 import { Bell } from "lucide-react"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Account",
+  description: "Sign in or manage your Pinglet account powered by enjoys.in.",
+  path: "/auth/login",
+  noIndex: true,
+})
 
 export default function AuthLayout({
   children,

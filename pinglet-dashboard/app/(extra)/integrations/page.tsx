@@ -1,6 +1,16 @@
+import type { Metadata } from "next"
 import { Plug, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Integrations",
+  description:
+    "Integrate Pinglet notifications into React, Next.js, Vue, Node.js, REST APIs, and webhooks in minutes — powered by enjoys.in.",
+  path: "/integrations",
+  keywords: ["Pinglet integrations", "Next.js push notifications", "React toast SDK"],
+})
 
 const integrations = [
   { name: "React", description: "Drop-in hooks and components for React apps", icon: "⚛️" },

@@ -1,4 +1,14 @@
+import type { Metadata } from "next"
 import { Heart, Rocket, Users, Globe } from "lucide-react"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "About",
+  description:
+    "Learn about Pinglet, built by ENJOYS (enjoys.in) to give developers fast, reliable web push, in-app toast, and real-time notification infrastructure.",
+  path: "/about",
+  keywords: ["about Pinglet", "ENJOYS", "enjoys.in", "developer notification platform"],
+})
 
 export default function AboutPage() {
   return (

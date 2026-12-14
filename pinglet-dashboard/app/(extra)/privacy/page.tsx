@@ -1,3 +1,13 @@
+import type { Metadata } from "next"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Privacy Policy",
+  description:
+    "Privacy Policy for Pinglet (pinglet.enjoys.in) powered by enjoys.in — how we handle account, subscriber, and notification delivery data.",
+  path: "/privacy",
+})
+
 export default function PrivacyPage() {
   return (
     <div className="min-h-screen">

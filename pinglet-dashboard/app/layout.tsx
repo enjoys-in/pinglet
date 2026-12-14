@@ -4,16 +4,29 @@ import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
+import NextTopLoader from "nextjs-toploader"
+import {
+  BRAND_DOMAIN,
+  BRAND_NAME,
+  BRAND_URL,
+  GITHUB_ORG_URL,
+  GITHUB_REPO_URL,
+  OG_IMAGE_ALT,
+  OG_IMAGE_URL,
+  SITE_NAME,
+  SITE_URL,
+  TWITTER_HANDLE,
+} from "@/lib/seo"
 
-import NextTopLoader from 'nextjs-toploader';
 const inter = Inter({ subsets: ["latin"] })
 
-const SITE_URL = process.env.NEXT_PUBLIC_APP_ENV === "DEV"
-  ? "http://localhost:3000"
-  : "https://pinglet.enjoys.in"
+const DEFAULT_TITLE = "Pinglet — Web Push & Real-Time Notification Service | Powered by enjoys.in"
+const DEFAULT_DESCRIPTION =
+  "Send real-time browser push, in-app toast, glassmorphism overlays & custom template notifications. Lightweight JS SDK, visual flow builder, SSE & REST API powered by enjoys.in."
 
 export const viewport: Viewport = {
   themeColor: [
+    { color: "#7c3aed" },
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#09090b" },
   ],
@@ -28,20 +41,30 @@ export const metadata: Metadata = {
 
   // ─── Core ────────────────────────────────────────────────
   title: {
-    default: "Pinglet — Web Push Notification Service",
-    template: "%s | Pinglet",
+    default: DEFAULT_TITLE,
+    template: "%s | Pinglet — Powered by enjoys.in",
   },
-  description:
-    "Send real-time in-app toast, glassmorphism overlays, browser push & custom template notifications to your users. Lightweight SDK, visual flow builder, and powerful API.",
-  applicationName: "Pinglet",
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
   generator: "Next.js",
   referrer: "origin-when-cross-origin",
-  creator: "ENJOYS",
-  publisher: "ENJOYS",
+  authors: [{ name: BRAND_NAME, url: BRAND_URL }],
+  creator: BRAND_NAME,
+  publisher: BRAND_NAME,
   category: "Developer Tools",
+  formatDetection: {
+    email: false,
+    address: false,
+    telephone: false,
+  },
 
   // ─── Keywords ────────────────────────────────────────────
   keywords: [
+    "Pinglet",
+    "Pinglet SDK",
+    "pinglet.enjoys.in",
+    "enjoys.in",
+    "ENJOYS",
     "web push notifications",
     "push notification service",
     "in-app notifications",
@@ -52,8 +75,6 @@ export const metadata: Metadata = {
     "toast notifications",
     "glassmorphism notifications",
     "notification API",
-    "pinglet",
-    "pinglet SDK",
     "notification flow builder",
     "event-driven notifications",
     "user engagement",
@@ -74,34 +95,42 @@ export const metadata: Metadata = {
     "onboarding notifications",
   ],
 
-  // ─── Open Graph ──────────────────────────────────────────
+  // ─── Open Graph (WhatsApp, Facebook, LinkedIn, Slack, Discord, Reddit) ──
   openGraph: {
     type: "website",
     locale: "en_US",
     url: SITE_URL,
-    siteName: "Pinglet",
-    title: "Pinglet — Web Push Notification Service",
-    description:
-      "Send real-time in-app toast, glassmorphism overlays, browser push & template notifications. Lightweight SDK, visual flow builder, powerful API.",
+    siteName: SITE_NAME,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
     images: [
       {
-        url: "/og-image.png",
+        url: OG_IMAGE_URL,
+        secureUrl: OG_IMAGE_URL,
         width: 1200,
         height: 630,
-        alt: "Pinglet — Web Push Notification Service",
+        alt: OG_IMAGE_ALT,
         type: "image/png",
       },
     ],
   },
 
-  // ─── Twitter / X Card ────────────────────────────────────
+  // ─── X / Twitter Card ────────────────────────────────────
   twitter: {
     card: "summary_large_image",
-    title: "Pinglet — Web Push Notification Service",
+    site: TWITTER_HANDLE,
+    creator: TWITTER_HANDLE,
+    title: DEFAULT_TITLE,
     description:
-      "Real-time toast, push, glassmorphism & template notifications. Lightweight SDK + visual flow builder.",
-    images: ["/og-image.png"],
-    creator: "@enjoys_in",
+      "Real-time browser push, toast, glassmorphism & template notifications. Lightweight SDK + visual flow builder powered by enjoys.in.",
+    images: [
+      {
+        url: OG_IMAGE_URL,
+        alt: OG_IMAGE_ALT,
+        width: 1200,
+        height: 630,
+      },
+    ],
   },
 
   // ─── Robots ──────────────────────────────────────────────
@@ -118,35 +147,109 @@ export const metadata: Metadata = {
     },
   },
 
-  // ─── Icons ───────────────────────────────────────────────
+  // ─── Icons & Web App Manifest ────────────────────────────
+  manifest: "/manifest.webmanifest",
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "any" },
       { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
+    shortcut: ["/favicon.ico"],
     apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
       { url: "/apple-icon.svg", type: "image/svg+xml" },
     ],
   },
 
-  // ─── Alternate & Canonical ───────────────────────────────
-  alternates: {
-    canonical: SITE_URL,
+  // ─── Apple Web App ───────────────────────────────────────
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: SITE_NAME,
   },
 
-  // ─── Verification (add IDs when available) ───────────────
-  // verification: {
-  //   google: "your-google-verification-code",
-  //   yandex: "your-yandex-verification-code",
-  //   yahoo: "your-yahoo-verification-code",
-  // },
+  // ─── Alternate & Canonical ───────────────────────────────
+  alternates: {
+    canonical: "/",
+  },
 
-  // ─── Other meta tags ─────────────────────────────────────
+  // ─── Extra meta tags (Slack unfurl fields, Microsoft, Mobile) ──────────
   other: {
     "msapplication-TileColor": "#7c3aed",
     "mobile-web-app-capable": "yes",
-    "apple-mobile-web-app-status-bar-style": "black-translucent",
-    "apple-mobile-web-app-title": "Pinglet",
+    "twitter:label1": "Powered by",
+    "twitter:data1": BRAND_DOMAIN,
+    "twitter:label2": "Category",
+    "twitter:data2": "Web Push & Real-Time SDK",
   },
+}
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: BRAND_NAME,
+      url: BRAND_URL,
+      logo: {
+        "@type": "ImageObject",
+        url: `${SITE_URL}/icon-192.png`,
+        width: 192,
+        height: 192,
+      },
+      sameAs: [
+        BRAND_URL,
+        GITHUB_ORG_URL,
+        GITHUB_REPO_URL,
+        "https://x.com/enjoys_in",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: SITE_NAME,
+      alternateName: "Pinglet by enjoys.in",
+      description: DEFAULT_DESCRIPTION,
+      publisher: { "@id": `${SITE_URL}/#organization` },
+      inLanguage: "en-US",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE_URL}/#app`,
+      name: SITE_NAME,
+      applicationCategory: "DeveloperApplication",
+      applicationSubCategory: "Web Push Notification Service",
+      operatingSystem: "Any (Web Browser)",
+      browserRequirements: "Requires JavaScript",
+      description: DEFAULT_DESCRIPTION,
+      url: SITE_URL,
+      image: OG_IMAGE_URL,
+      screenshot: OG_IMAGE_URL,
+      downloadUrl: "https://www.npmjs.com/package/@enjoys/pinglet",
+      featureList: [
+        "Browser Push Notifications (VAPID / Service Worker)",
+        "In-App Toast & Glassmorphism Overlays",
+        "Server-Sent Events (SSE) Real-Time Delivery",
+        "Custom HTML & Template Notifications",
+        "Visual Notification Flow Builder",
+        "Webhooks & Delivery Analytics",
+      ],
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "INR",
+        availability: "https://schema.org/InStock",
+        description: "Free tier available",
+      },
+      author: { "@id": `${SITE_URL}/#organization` },
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+  ],
 }
 
 export default function RootLayout({
@@ -160,27 +263,7 @@ export default function RootLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "SoftwareApplication",
-              name: "Pinglet",
-              applicationCategory: "DeveloperApplication",
-              operatingSystem: "Web",
-              description:
-                "Modern web push notification service. Send real-time toast, glassmorphism, browser push & template notifications with a lightweight SDK.",
-              url: SITE_URL,
-              offers: {
-                "@type": "Offer",
-                price: "0",
-                priceCurrency: "INR",
-                description: "Free tier available",
-              },
-              author: {
-                "@type": "Organization",
-                name: "ENJOYS",
-                url: "https://enjoys.in",
-              },
-            }),
+            __html: JSON.stringify(jsonLd),
           }}
         />
         <NextTopLoader color="hsl(262, 83%, 58%)" />

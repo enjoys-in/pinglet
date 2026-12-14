@@ -1,7 +1,16 @@
 import type React from "react"
+import type { Metadata } from "next"
 import DashboardLayout from "@/components/layout/dashboard"
 import ToastContainer from "@/components/brand-toaster/toastContainer"
 import PingletWidget from "@/components/pinglet"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Dashboard",
+  description: "Manage projects, notifications, templates, webhooks, and analytics in Pinglet.",
+  path: "/u/dashboard",
+  noIndex: true,
+})
 
 
 export default function Layout({

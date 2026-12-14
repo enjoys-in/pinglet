@@ -1,4 +1,14 @@
+import type { Metadata } from "next"
 import { CheckCircle, AlertCircle, Clock } from "lucide-react"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "System Status",
+  description:
+    "Live operational status and uptime metrics for Pinglet API, SSE real-time streams, dashboard, and web push delivery powered by enjoys.in.",
+  path: "/status",
+  keywords: ["Pinglet status", "uptime", "SSE status", "push service status"],
+})
 
 const services = [
   { name: "API", status: "operational", uptime: "99.99%" },

@@ -1,5 +1,15 @@
+import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowRight } from "lucide-react"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Blog & Engineering Updates",
+  description:
+    "Product announcements, SDK deep dives, and engineering articles on web push, SSE real-time messaging, and glassmorphism UI from Pinglet by enjoys.in.",
+  path: "/blog",
+  keywords: ["Pinglet blog", "web push engineering", "SSE notifications"],
+})
 
 const posts = [
   {

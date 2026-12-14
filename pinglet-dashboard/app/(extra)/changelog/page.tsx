@@ -1,4 +1,14 @@
+import type { Metadata } from "next"
 import { Badge } from "@/components/ui/badge"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Changelog",
+  description:
+    "Latest Pinglet releases, SDK updates, dashboard improvements, API enhancements, and bug fixes powered by enjoys.in.",
+  path: "/changelog",
+  keywords: ["Pinglet changelog", "Pinglet releases", "SDK updates"],
+})
 
 const changelog = [
   {

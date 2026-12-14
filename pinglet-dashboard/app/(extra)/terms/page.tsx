@@ -1,3 +1,13 @@
+import type { Metadata } from "next"
+import { createPageMetadata } from "@/lib/seo"
+
+export const metadata: Metadata = createPageMetadata({
+  title: "Terms of Service",
+  description:
+    "Terms of Service governing use of the Pinglet notification platform and SDK at pinglet.enjoys.in, powered by enjoys.in.",
+  path: "/terms",
+})
+
 export default function TermsPage() {
   return (
     <div className="min-h-screen">

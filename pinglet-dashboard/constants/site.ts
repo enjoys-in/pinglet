@@ -4,9 +4,10 @@ export type SiteConfigType = typeof SiteConfig
 
 export const SiteConfig = {
     name: "Pinglet",
+    url: "https://pinglet.enjoys.in",
     apiUrl: __config.APP.APP_URL,
     description:
-        "Modern web push notification service. Send real-time toast, glassmorphism, browser push & template notifications with a lightweight SDK.",
+        "Modern web push & real-time notification platform powered by enjoys.in. Send browser push, in-app toast, glassmorphism & custom template notifications with a lightweight SDK.",
     mainNav: [
         {
             title: "Home",
@@ -15,17 +16,27 @@ export const SiteConfig = {
     ],
     links: {
         docs: __config.APP.APP_URL,
+        enjoys: "https://enjoys.in",
+        github: "https://github.com/enjoys-in/pinglet",
+        twitter: "https://x.com/enjoys_in",
     },
-    ServerName: "Pinglet - Powered by ENJOYS",
+    poweredBy: {
+        name: "enjoys.in",
+        url: "https://enjoys.in",
+    },
+    ogImage: "/og-image.png",
+    twitterHandle: "@enjoys_in",
+    ServerName: "Pinglet — Powered by enjoys.in",
     Keywords: [
         // Core product
+        "Pinglet",
+        "Pinglet SDK",
+        "enjoys.in",
         "web push notifications",
         "push notification service",
         "in-app notifications",
         "real-time notifications",
         "notification SDK",
-        "pinglet",
-        "pinglet SDK",
 
         // Notification types
         "toast notifications",
