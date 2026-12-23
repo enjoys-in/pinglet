@@ -29,7 +29,9 @@ import {
   TestTube,
   MessageSquare,
   Send,
+  Pencil,
 } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { StatCard } from "@/components/dashboard/stat-card"
@@ -64,6 +66,7 @@ export default function WebhooksPage() {
   const [webhooks, setWebhooks] = useState<Array<WebhookResponse>>([])
 
   const [testingWebhookId, setTestingWebhookId] = useState<number | null>(null)
+  const [togglingId, setTogglingId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const { toast } = useToast()
 
@@ -93,6 +96,26 @@ export default function WebhooksPage() {
         description: "Failed to delete webhook. Please try again.",
         variant: "destructive",
       })
+    }
+  }
+
+  /** Optimistic active/paused toggle via PUT /webhook/:id { is_active }. */
+  const handleToggleActive = async (webhook: WebhookResponse, next: boolean) => {
+    setTogglingId(webhook.id)
+    setWebhooks((prev) => prev.map((w) => (w.id === webhook.id ? { ...w, is_active: next } : w)))
+    try {
+      const { data } = await API.updateWebhook(webhook.id, { is_active: next })
+      if (!data.success) throw new Error(data.message)
+      toast({ title: next ? "Webhook resumed" : "Webhook paused", description: `“${webhook.name}” ${next ? "will receive events again" : "won't receive events until resumed"}.` })
+    } catch (error: any) {
+      setWebhooks((prev) => prev.map((w) => (w.id === webhook.id ? { ...w, is_active: !next } : w)))
+      toast({
+        title: "Couldn't update webhook",
+        description: error?.response?.data?.message || error?.message || "Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setTogglingId(null)
     }
   }
 
@@ -304,7 +327,17 @@ export default function WebhooksPage() {
                           <span className="capitalize">{webhook.type}</span>
                         </div>
                       </TableCell>
-                      <TableCell>{getStatusBadge(webhook.is_active)}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2.5">
+                          <Switch
+                            checked={webhook.is_active}
+                            disabled={togglingId === webhook.id}
+                            onCheckedChange={(v) => handleToggleActive(webhook, v)}
+                            aria-label={`${webhook.is_active ? "Pause" : "Resume"} ${webhook.name}`}
+                          />
+                          {getStatusBadge(webhook.is_active)}
+                        </div>
+                      </TableCell>
                       <TableCell className="numeric text-right">{(webhook.triggers ?? 0).toLocaleString()}</TableCell>
                       <TableCell className={cn("numeric text-right", failing && "text-destructive")}>
                         {webhook.triggers ? `${webhook.success_rate ?? 0}%` : "—"}
@@ -324,6 +357,12 @@ export default function WebhooksPage() {
                               <Link href={`/u/webhooks/${webhook.id}`}>
                                 <Eye className="mr-2 h-4 w-4" />
                                 View details
+                              </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                              <Link href={`/u/webhooks/${webhook.id}/edit`}>
+                                <Pencil className="mr-2 h-4 w-4" />
+                                Edit
                               </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleTest(webhook)} disabled={testingWebhookId === webhook.id}>

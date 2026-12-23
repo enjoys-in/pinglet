@@ -1,4 +1,4 @@
-import { AlertCircle, Webhook, Zap, CheckCircle, XCircle, ChevronLeft, ListChecks, Settings2, Clock } from 'lucide-react';
+import { AlertCircle, Webhook, Zap, CheckCircle, XCircle, ChevronLeft, ListChecks, Settings2, Clock, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import serverAxios from '@/lib/api/server.instance';
 import { ApiResponse } from '@/lib/types';
@@ -80,9 +80,17 @@ export default async function WebhookDetailsPage({ params }: { params: any }) {
                     }
                     description={webhook.description || undefined}
                     actions={
-                        <Button asChild variant="outline">
-                            <Link href="/u/webhooks">All webhooks</Link>
-                        </Button>
+                        <>
+                            <Button asChild variant="outline">
+                                <Link href="/u/webhooks">All webhooks</Link>
+                            </Button>
+                            <Button asChild>
+                                <Link href={`/u/webhooks/${webhook.id}/edit`}>
+                                    <Pencil className="mr-2 h-4 w-4" />
+                                    Edit
+                                </Link>
+                            </Button>
+                        </>
                     }
                 />
             </div>
