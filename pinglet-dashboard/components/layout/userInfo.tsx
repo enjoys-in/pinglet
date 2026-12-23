@@ -1,95 +1,85 @@
 "use client"
-import React, { useLayoutEffect } from 'react'
-import { Skeleton } from '../ui/skeleton'
-import { API } from '@/lib/api/handler'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { useAuthStore } from '@/store/auth.store'
-import { Avatar, AvatarFallback } from '../ui/avatar'
-import { LogOut, Settings, User } from 'lucide-react'
-import { LogoutUser } from '../server-actions/handleLogoutUser'
-import { useRouter } from 'next/navigation'
-import Link from 'next/link'
+import React, { useEffect } from "react"
+import Link from "next/link"
+import { LogOut, Settings } from "lucide-react"
+import { Skeleton } from "../ui/skeleton"
+import { API } from "@/lib/api/handler"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { useAuthStore } from "@/store/auth.store"
+import { Avatar, AvatarFallback } from "../ui/avatar"
+import { useLogout } from "./use-logout"
 
 const UserInfo = () => {
   const { user, setUser } = useAuthStore()
-  const router = useRouter()
+  const logout = useLogout()
+  const [loading, setLoading] = React.useState<boolean>(!user)
 
-  const [loading, setLoading] = React.useState<boolean>(true)
-  const fetchUser = async () => {
-    try {
-      const response = await API.getUserProfile()
-      setUser(response.data.result)
-      setLoading(false)
-    } catch (error) {
-      console.error(error)
+  useEffect(() => {
+    let cancelled = false
+    API.getUserProfile()
+      .then((response) => {
+        if (!cancelled && response.data?.success) setUser(response.data.result as any)
+      })
+      .catch(() => {
+        /* 401s are handled globally by the axios interceptor */
+      })
+      .finally(() => {
+        // Never leave the header stuck on a skeleton.
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
     }
-  }
-  useLayoutEffect(() => {
-    fetchUser()
-  }, [])
-
-  const handleLogout = async () => {
-    try {
-      const isLogout = await LogoutUser()
-      if (isLogout) router.push('/auth/login')
-    } catch (error) {
-      console.error(error)
-    }
-  }
-
-  const getInitials = (email?: string) => {
-    if (!email) return "?"
-    return email.charAt(0).toUpperCase()
-  }
+  }, [setUser])
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 px-1">
         <Skeleton className="h-7 w-7 rounded-full" />
-        <Skeleton className="h-3 w-24 hidden lg:block" />
       </div>
     )
   }
 
+  const email = user?.email ?? ""
+  const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ")
+  const initials = (name || email || "?").charAt(0).toUpperCase()
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-muted/60 transition-colors outline-none">
-          <Avatar className="h-7 w-7 border border-border/50">
-            <AvatarFallback className="text-xs font-medium bg-primary/10 text-primary">
-              {getInitials(user?.email)}
-            </AvatarFallback>
+        <button
+          className="flex items-center gap-2 rounded-full p-0.5 transition-colors hover:bg-muted lg:rounded-lg lg:pr-2"
+          aria-label="Account menu"
+        >
+          <Avatar className="h-7 w-7 border">
+            <AvatarFallback className="bg-primary-soft text-xs font-semibold text-primary">{initials}</AvatarFallback>
           </Avatar>
-          <span className="text-xs text-muted-foreground hidden lg:block max-w-[140px] truncate">{user?.email}</span>
+          <span className="hidden max-w-[160px] truncate text-xs text-muted-foreground lg:block">{name || email}</span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        className="w-56 rounded-xl shadow-lg border-border/50"
-        side="bottom"
-        align="end"
-        sideOffset={8}
-      >
-        <div className="px-3 py-2">
-          <p className="text-sm font-medium">{user?.email}</p>
-          <p className="text-xs text-muted-foreground">Manage your account</p>
-        </div>
+      <DropdownMenuContent className="w-60 rounded-xl" side="bottom" align="end" sideOffset={8}>
+        <DropdownMenuLabel className="font-normal">
+          {name && <p className="truncate text-sm font-medium">{name}</p>}
+          <p className="truncate text-xs text-muted-foreground">{email || "Signed in"}</p>
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/u/settings" className="cursor-pointer">
-            <User className="mr-2 h-4 w-4" />
-            <span>Profile</span>
-          </Link>
-        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/u/settings" className="cursor-pointer">
             <Settings className="mr-2 h-4 w-4" />
-            <span>Settings</span>
+            Account settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive cursor-pointer">
+        <DropdownMenuItem onSelect={() => logout()} className="cursor-pointer text-destructive focus:text-destructive">
           <LogOut className="mr-2 h-4 w-4" />
-          <span>Log out</span>
+          Log out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
