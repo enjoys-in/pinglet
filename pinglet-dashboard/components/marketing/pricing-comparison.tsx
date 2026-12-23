@@ -10,7 +10,7 @@ function Cell({ value }: { value: string | boolean }) {
 
 /** Feature-by-plan comparison table. Scrolls horizontally on small screens. */
 export function PricingComparison() {
-  const highlight = comparisonPlans.indexOf("Growth")
+  const highlight = comparisonPlans.indexOf("Professional")
   return (
     <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
       <table className="w-full min-w-[640px] border-collapse text-left">

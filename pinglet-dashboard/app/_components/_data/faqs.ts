@@ -12,12 +12,12 @@ export const faqs: FAQ[] = [
   {
     question: "Can I change plans later?",
     answer:
-      "Yes, you can upgrade or downgrade at any time. Upgrades are prorated, and downgrades take effect at your next billing cycle.",
+      "Paid plans are currently activated on request — contact us and we'll upgrade your account. You can move back to the free plan at any time from your account.",
   },
   {
-    question: "Is there a limit to how many users I can add?",
+    question: "Can I add team members?",
     answer:
-      "The free plan supports 1 team member. Starter allows up to 3, Professional up to 10, and Enterprise has unlimited team members.",
+      "Each Pinglet account is single-user today. Plans differ in projects, notifications per month, widgets, webhooks and features — see the comparison table above. Team seats are on the roadmap.",
   },
   {
     question: "Do you offer discounts for indie hackers or open-source?",

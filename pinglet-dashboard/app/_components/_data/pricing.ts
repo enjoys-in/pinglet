@@ -25,18 +25,18 @@ export const pricingPlans: PricingPlan[] = [
     annualPrice: "$5",
     description: "For side projects and early-stage apps.",
     features: [
-      "Up to 50K notifications/month",
+      "Up to 100K notifications/month",
       "Basic analytics dashboard",
       "Standard delivery speed",
       "Email support",
       "Basic targeting",
-      "Up to 50 Widgets",
+      "Up to 100 Widgets",
       "REST API access",
     ],
     cta: "Start Now",
   },
   {
-    name: "Growth",
+    name: "Professional",
     monthlyPrice: "$29",
     annualPrice: "$24",
     description: "For growing products with real users.",
@@ -53,7 +53,7 @@ export const pricingPlans: PricingPlan[] = [
     popular: true,
   },
   {
-    name: "Scale",
+    name: "Enterprise",
     monthlyPrice: "$99",
     annualPrice: "$80",
     description: "For teams that need more power.",
@@ -84,7 +84,8 @@ export const maxAnnualSavings = Math.max(...pricingPlans.map(annualSavings))
  * Plan comparison, derived from the feature lists above.
  * `true` = included, `false` = not included, string = included with this limit.
  */
-export const comparisonPlans = ["Free", "Starter", "Growth", "Scale"] as const
+// Names and limits mirror the plans the API enforces (pinglet-api seed_plans migration).
+export const comparisonPlans = ["Free", "Starter", "Professional", "Enterprise"] as const
 
 export interface ComparisonRow {
   label: string
@@ -95,8 +96,9 @@ export const comparisonGroups: { title: string; rows: ComparisonRow[] }[] = [
   {
     title: "Usage",
     rows: [
-      { label: "Notifications / month", values: ["10K", "50K", "500K", "Unlimited"] },
-      { label: "Widgets", values: ["5", "50", "250 custom", "Unlimited custom"] },
+      { label: "Notifications / month", values: ["10K", "100K", "500K", "Unlimited"] },
+      { label: "Projects", values: ["1", "5", "20", "Unlimited"] },
+      { label: "Widgets", values: ["5", "100", "250 custom", "Unlimited custom"] },
     ],
   },
   {

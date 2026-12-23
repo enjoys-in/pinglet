@@ -218,7 +218,9 @@ export default function PlaygroundPage() {
   const onSubmit = async (data: FormValues) => {
     setSending(true)
     try {
-      const payload = buildPayload(data)
+      // demo-send always targets the server's DEMO_PROJECT_ID; sending a different
+      // projectId would be rejected with 403, so let the server fill it in.
+      const { projectId: _projectId, ...payload } = buildPayload(data)
       const res = await API.publicDemoNotification(payload)
       showToast({ title: res.data.message || "Notification sent!", type: "success", duration: 4000 })
     } catch (err: any) {
@@ -235,12 +237,17 @@ export default function PlaygroundPage() {
     }
   }
 
-  const handleCopyPayload = () => {
+  const handleCopyPayload = async () => {
     const data = form.getValues()
-    const payload = buildPayload(data)
-    navigator.clipboard.writeText(JSON.stringify(payload, null, 2))
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    // Copy as a reusable example, not the internal demo project id.
+    const payload = { ...buildPayload(data), projectId: "YOUR_PROJECT_ID" }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      showToast({ title: "Couldn't copy — your browser blocked clipboard access", type: "error", duration: 4000 })
+    }
   }
 
   const currentTypeInfo = NOTIFICATION_TYPES.find(t => t.id === selectedType)!
