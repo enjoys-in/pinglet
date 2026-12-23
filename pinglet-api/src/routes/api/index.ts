@@ -71,6 +71,16 @@ router.post(
 	UserAuthController.default.ResetPassword,
 );
 router.get("/auth/profile", JwtAuth.Me);
+router.post(
+	"/auth/verify-email",
+	Limiter.forRoute("/auth/verify-email", {
+		windowMs: 15 * 60 * 1000,
+		max: 20,
+		standardHeaders: "draft-7",
+		legacyHeaders: false,
+	}),
+	UserAuthController.default.VerifyEmail,
+);
 
 // ── SDK / Public routes (open CORS: origin *, no credentials) ──
 router.get("/notifications/load/templates", sdkCors, pushNtfyController.loadTemplates);

@@ -22,6 +22,8 @@ import { ALLOWED_NOTIFICATION_EVENTS } from "@/utils/services/kafka/topics";
 import { WebhookEvent } from "@/factory/entities/webhook.entity";
 import pushNtfyController from "@/handlers/controllers/push-ntfy.controller";
 import scheduledNotificationController from "@/handlers/controllers/user/scheduled-notification.controller";
+import AccountController from "@/handlers/controllers/user/AccountController";
+import { Limiter } from "@/app/common/Limiter";
 import { Router } from "express";
 
 const router: Router = Router();
@@ -182,5 +184,25 @@ router.put("/flows/:id", FlowController.default.updateFlow);
 router.delete("/flows/:id", FlowController.default.deleteFlow);
 router.patch("/flows/:id/status", FlowController.default.updateStatus);
 router.get("/flows/:id/logs", FlowController.default.getExecutions);
+
+// Account (profile, password, preferences, sessions, deletion)
+router.put("/account/profile", AccountController.updateProfile);
+router.post("/account/password", AccountController.changePassword);
+router.get("/account/settings", AccountController.getSettings);
+router.put("/account/settings", AccountController.updateSettings);
+router.post("/account/logout-all", AccountController.logoutAll);
+router.post(
+	"/account/resend-verification",
+	Limiter.forRoute("/account/resend-verification", {
+		windowMs: 15 * 60 * 1000,
+		max: 3,
+		standardHeaders: "draft-7",
+		legacyHeaders: false,
+		// Behind JwtAuth, so limit per account rather than per IP.
+		keyGenerator: (req) => `user:${req.user?.id ?? req.ip}`,
+	}),
+	AccountController.resendVerification,
+);
+router.delete("/account", AccountController.deleteAccount);
 
 export default router;

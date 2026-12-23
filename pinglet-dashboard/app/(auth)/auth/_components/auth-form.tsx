@@ -105,7 +105,10 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       setUser(res.result)
       toast({
         title: mode === "signin" ? "Login successful" : "Account created",
-        description: mode === "signin" ? "Welcome back to Pinglet!" : "Welcome to Pinglet!",
+        description:
+          mode === "signin"
+            ? "Welcome back to Pinglet!"
+            : "Welcome to Pinglet! We sent a link to verify your email address.",
       })
       router.push(postAuthPath())
       router.refresh()

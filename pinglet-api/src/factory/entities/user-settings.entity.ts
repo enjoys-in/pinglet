@@ -8,6 +8,7 @@ import {
 } from "typeorm";
 import { UserEntity } from "./users.entity";
 
+/** Per-user account preferences. `id` is the user's id (one row per user, created on first read). */
 @Entity("user_settings")
 export class UserSettingsEntity {
 	@PrimaryColumn()
@@ -20,6 +21,19 @@ export class UserSettingsEntity {
 	@JoinColumn()
 	user!: Relation<UserEntity>;
 
-	@Column({ type: "boolean", default: false })
+	/** Master switch for account emails/alerts. */
+	@Column({ type: "boolean", default: true })
 	is_notification_enabled!: boolean;
+
+	/** Weekly analytics summary email. */
+	@Column({ type: "boolean", default: false })
+	email_weekly_report!: boolean;
+
+	/** Email when a plan quota is close to its limit. */
+	@Column({ type: "boolean", default: true })
+	email_on_quota_warning!: boolean;
+
+	/** Email when webhook deliveries keep failing. */
+	@Column({ type: "boolean", default: true })
+	email_on_webhook_failure!: boolean;
 }

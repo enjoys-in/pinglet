@@ -346,6 +346,50 @@ export class API {
     static getFlowLogs(id: string) {
         return instance.get<ApiResponse<any[]>>('/api/v1/flows/' + id + '/logs')
     }
+
+    // Account
+    static updateProfile(data: { first_name?: string | null; last_name?: string | null }) {
+        return instance.put<ApiResponse<UserProfileResponse>>('/api/v1/account/profile', data)
+    }
+    /** currentPassword may be omitted only when the account has no password yet (Google sign-up). */
+    static changePassword(data: { currentPassword?: string; newPassword: string }) {
+        return instance.post<ApiResponse<{ has_password: boolean }>>('/api/v1/account/password', data)
+    }
+    static getAccountSettings() {
+        return instance.get<ApiResponse<import("../types").NotificationPreferences>>('/api/v1/account/settings')
+    }
+    static updateAccountSettings(data: Partial<import("../types").NotificationPreferences>) {
+        return instance.put<ApiResponse<import("../types").NotificationPreferences>>('/api/v1/account/settings', data)
+    }
+    /** Revokes every session (including this one) and clears the cookie. */
+    static logoutAllDevices() {
+        return instance.post<ApiResponse<null>>('/api/v1/account/logout-all', {})
+    }
+    static resendVerificationEmail() {
+        return instance.post<ApiResponse<{ status: string }>>('/api/v1/account/resend-verification', {})
+    }
+    static deleteAccount(data: { password?: string; confirmEmail: string }) {
+        return instance.delete<ApiResponse<null>>('/api/v1/account', { data })
+    }
+    /** Public: confirms the token from the verification email. */
+    static verifyEmail(token: string, email: string) {
+        return axios.post<ApiResponse<{ status: import("../interfaces/auth.interface").VerifyEmailStatus } | null>>(
+            __config.APP.BASE_URL + '/api/v1/auth/verify-email',
+            { token, email },
+            { headers: authHeaders },
+        )
+    }
+    /**
+     * Session check that does NOT trigger the global 401 -> /auth/login redirect
+     * (plain axios), for public pages that only want to know if someone is signed in.
+     */
+    static peekUserProfile() {
+        return axios.get<ApiResponse<UserProfileResponse>>(__config.APP.BASE_URL + '/api/v1/auth/profile', {
+            headers: authHeaders,
+            withCredentials: true,
+            validateStatus: (status) => status < 500,
+        })
+    }
     /** Pending scheduled sends (POST /project/:id/send with `scheduleAt`), soonest first. */
     static getScheduledNotifications(projectId?: string | number) {
         return instance.get<ApiResponse<ScheduledNotification[]>>('/api/v1/scheduled-notifications', {

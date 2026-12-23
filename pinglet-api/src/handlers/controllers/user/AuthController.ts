@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { __CONFIG__ } from "@/app/config";
 import { AuthProviderFactory } from "@/app/modules/oauth2/oauth2factory";
+import { sendVerificationEmail, verifyEmailToken } from "@/handlers/services/email-verification.service";
 import { userService } from "@/handlers/services/users.service";
 import utils from "@/utils";
 import helpers from "@/utils/helpers";
@@ -8,6 +9,8 @@ import type { GoogleAuthProvider } from "@/app/modules/oauth2/provider/GoogleAut
 import type { GoogleAuthProviderResponse } from "@/utils/interfaces/provider.interface";
 import { MailService } from "@/utils/services/mail/mailService";
 import { Cache } from "@/utils/services/redis/cacheService";
+import { clearSessionCookie, issueSessionCookie, revokeUserSessions } from "@/utils/helpers/auth-session";
+import { Logging } from "@/logs";
 import type { Request, Response } from "express";
 const emailSvc = MailService.createInstance();
 const provider = AuthProviderFactory.createProvider(
@@ -64,13 +67,12 @@ class AuthController {
 				return;
 			}
 
-			await userService.updateUserPassword(
-				String(email),
-				await utils.HashPassword(password),
-			);
+			await userService.setPasswordHash(user.id, await utils.HashPassword(password));
 
 			// Invalidate the token after successful reset
 			await Cache.cache.del(`${RESET_TOKEN_PREFIX}${email}`);
+			// Sign out every existing session: whoever knew the old password is locked out.
+			await revokeUserSessions(user.id);
 
 			res.json({
 				result: null,
@@ -183,15 +185,7 @@ class AuthController {
 				id: is_user.id,
 				email: is_user.email,
 			};
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, is_user.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
-				httpOnly: true,
-				maxAge: exp, // 30 day
-				secure: __CONFIG__.APP.APP_ENV !== "DEV",
-				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
-			});
+			issueSessionCookie(res, tokenBody);
 
 			res
 				.json({
@@ -223,27 +217,32 @@ class AuthController {
 	}
 	async Register(req: Request, res: Response) {
 		try {
-			const is_user = await userService.exists(req.body.email);
+			const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+			const password = req.body?.password;
+			if (!email || email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+				res.status(400).json({ message: "A valid email is required", result: null, success: false }).end();
+				return;
+			}
+			if (typeof password !== "string" || password.length < 8) {
+				res.status(400).json({ message: "Password must be at least 8 characters.", result: null, success: false }).end();
+				return;
+			}
+			const is_user = await userService.exists(email);
 			if (is_user) {
 				throw new Error("Email already exists");
 			}
 			const createUser = await userService.createUser({
-				email: req.body.email,
-				password: await utils.HashPassword(req.body.password),
+				email,
+				password: await utils.HashPassword(password),
+				password_set_at: new Date(),
 			});
 			const tokenBody = {
 				id: createUser.id,
-				email: req.body.email,
+				email,
 			};
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, createUser.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
-				httpOnly: true,
-				maxAge: exp, // 30 day
-				secure: __CONFIG__.APP.APP_ENV !== "DEV",
-				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
-			});
+			issueSessionCookie(res, tokenBody);
+			// Fire-and-forget: never fails (logs instead) and must not delay or break sign-up.
+			void sendVerificationEmail(email);
 
 			res
 				.json({
@@ -343,26 +342,24 @@ class AuthController {
 				tokenBody.id = is_user.id;
 				first_name = is_user.first_name ?? first_name;
 				last_name = is_user.last_name ?? last_name;
+				// Google verified this address (checked above).
+				if (!is_user.email_verified_at) {
+					await userService.markEmailVerified(is_user.id);
+				}
 			} else {
 				const user = await userService.createUser({
 					first_name: first_name ?? undefined,
 					last_name: last_name ?? undefined,
 					email,
 					// OAuth-only account: random, never-disclosed password.
+					// password_set_at stays NULL so the user may set a first password later.
 					password: await utils.HashPassword(crypto.randomBytes(32).toString("hex")),
+					email_verified_at: new Date(),
 				});
 				tokenBody.id = user.id;
 			}
 
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, tokenBody.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
-				httpOnly: true,
-				maxAge: exp, // 30 day
-				secure: __CONFIG__.APP.APP_ENV !== "DEV",
-				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
-			});
+			issueSessionCookie(res, tokenBody);
 			res
 				.json({
 					message: "OK",
@@ -385,9 +382,39 @@ class AuthController {
 				.end();
 		}
 	}
+	/** POST /auth/verify-email { token, email } — public, single-use link token. */
+	async VerifyEmail(req: Request, res: Response) {
+		try {
+			const token = req.body?.token;
+			const email = req.body?.email;
+			if (typeof token !== "string" || !token || token.length > 256 || typeof email !== "string" || !email || email.length > 255) {
+				res.status(400).json({ message: "Invalid or expired verification link.", result: null, success: false }).end();
+				return;
+			}
+			const outcome = await verifyEmailToken(email, token);
+			if (outcome === "invalid") {
+				res
+					.status(400)
+					.json({ message: "Invalid or expired verification link.", result: { status: "invalid" }, success: false })
+					.end();
+				return;
+			}
+			res
+				.json({
+					message: outcome === "verified" ? "Email verified." : "Email already verified.",
+					result: { status: outcome },
+					success: true,
+				})
+				.end();
+		} catch (error: any) {
+			Logging.dev(`[verify-email] ${error?.message || error}`, "error");
+			res.status(500).json({ message: "Could not verify email", result: null, success: false }).end();
+		}
+	}
 	async Logout(req: Request, res: Response) {
 		try {
-			res.clearCookie("access_token");
+			// Must match the options used when setting it, or browsers keep the cookie.
+			clearSessionCookie(res);
 			res
 				.json({
 					message: "OK",

@@ -1,101 +1,20 @@
-"use client"
-import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import * as z from "zod"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { useToast } from "@/hooks/use-toast"
-import { Mail } from "lucide-react"
-import { AuthHeading, AuthIcon } from "../_components/auth-shell"
+import { redirect } from "next/navigation"
 
-const otpSchema = z.object({
-  otp: z.string().length(6, "OTP must be exactly 6 digits").regex(/^\d+$/, "OTP must contain only numbers"),
-})
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
-type OtpForm = z.infer<typeof otpSchema>
-
-export default function VerifyEmailPage() {
-  const { toast } = useToast()
-
-  const form = useForm<OtpForm>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: {
-      otp: "",
-    },
-  })
-
-  const onSubmit = async (data: OtpForm) => {
-    try {
-      console.log("OTP data:", data)
-      toast({
-        title: "Email verified successfully!",
-        description: "Welcome to Pinglet!",
-      })
-      window.location.href = "/u/dashboard"
-    } catch (error) {
-      toast({
-        title: "Verification failed",
-        description: "Please check your OTP and try again.",
-        variant: "destructive",
-      })
-    }
+/**
+ * Legacy/alias URL. The real page is /verify-email: the proxy redirects
+ * signed-in users away from /auth/*, which would swallow the token for anyone
+ * who opens the email link while signed in. Signed-out visitors reach this
+ * route and are forwarded with the query string intact.
+ */
+export default async function LegacyVerifyEmailPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (Array.isArray(value)) value.forEach((v) => query.append(key, v))
+    else if (value !== undefined) query.set(key, value)
   }
-
-  const resendOtp = () => {
-    toast({
-      title: "OTP Resent",
-      description: "A new verification code has been sent to your email.",
-    })
-  }
-
-  return (
-    <div>
-      <AuthHeading
-        icon={
-          <AuthIcon>
-            <Mail />
-          </AuthIcon>
-        }
-        title="Verify your email"
-        subtitle="We've sent a 6-digit verification code to your email."
-      />
-
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-          <FormField
-            control={form.control}
-            name="otp"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-sm font-medium">Verification code</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="000000"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    className="numeric h-12 rounded-lg text-center font-mono text-xl tracking-[0.6em]"
-                    maxLength={6}
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <Button type="submit" className="h-10 w-full rounded-lg font-medium">
-            Verify email
-          </Button>
-        </form>
-      </Form>
-
-      <p className="mt-8 text-sm text-muted-foreground">
-        Didn&apos;t get a code?{" "}
-        <button type="button" onClick={resendOtp} className="font-medium text-primary underline-offset-4 hover:underline">
-          Resend verification code
-        </button>
-      </p>
-    </div>
-  )
+  const qs = query.toString()
+  redirect(qs ? `/verify-email?${qs}` : "/verify-email")
 }

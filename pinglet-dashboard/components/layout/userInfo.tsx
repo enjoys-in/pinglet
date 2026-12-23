@@ -25,7 +25,8 @@ const UserInfo = () => {
     let cancelled = false
     API.getUserProfile()
       .then((response) => {
-        if (!cancelled && response.data?.success) setUser(response.data.result as any)
+        // GET /auth/profile returns the full user row (names, plan, verification state).
+        if (!cancelled && response.data?.success) setUser(response.data.result)
       })
       .catch(() => {
         /* 401s are handled globally by the axios interceptor */
@@ -48,7 +49,7 @@ const UserInfo = () => {
   }
 
   const email = user?.email ?? ""
-  const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ")
+  const name = [user?.first_name?.trim(), user?.last_name?.trim()].filter(Boolean).join(" ")
   const initials = (name || email || "?").charAt(0).toUpperCase()
 
   return (

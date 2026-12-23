@@ -32,6 +32,18 @@ export class UserEntity {
 	@Column({ type: "varchar", length: 255, select: false })
 	password!: string;
 
+	/**
+	 * When the user last chose a password. NULL means the account was created
+	 * via Google and only holds a random, never-disclosed password, so it may
+	 * set a first password without supplying the current one.
+	 */
+	@Column({ type: "timestamp", nullable: true, default: null })
+	password_set_at!: Date | null;
+
+	/** When the email address was verified (link in email, or a Google sign-in). */
+	@Column({ type: "timestamp", nullable: true, default: null })
+	email_verified_at!: Date | null;
+
 	@Column({ type: "enum", enum: PlanType, default: PlanType.FREE })
 	plan_type!: PlanType;
 

@@ -1,120 +1,87 @@
-import { RouteResolver } from "@/app/common/RouteResolver";
 import { __CONFIG__ } from "@/app/config";
-import { PUBLIC_ROUTE_KEY } from "@/utils/helpers/constants";
+import { userService } from "@/handlers/services/users.service";
+import { isSessionRevoked } from "@/utils/helpers/auth-session";
 import type { IUser } from "@/utils/interfaces/user.interface";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { match } from "path-to-regexp";
+
+type DecodedToken = IUser & { iat?: number; exp?: number };
+
+class AuthError extends Error {}
+
+/**
+ * Reads the session token (cookie, or `Authorization: JWT <token>` / raw token
+ * header for server-side calls), verifies it and applies session revocation.
+ * Throws AuthError with a user-facing message on failure.
+ */
+async function authenticate(req: Request): Promise<DecodedToken> {
+	const authHeader =
+		req.cookies?.access_token || (req.headers.authorization as string) || null;
+	if (!authHeader) throw new AuthError("Authorization header is missing");
+
+	const token = String(authHeader).replace("JWT ", "");
+	if (!token) throw new AuthError("Authorization Token is missing");
+
+	let decoded: DecodedToken;
+	try {
+		decoded = jwt.verify(token, __CONFIG__.SECRETS.JWT_SECRET_TOKEN) as DecodedToken;
+	} catch (error: any) {
+		throw new AuthError(error?.name === "TokenExpiredError" ? "Session expired" : "Invalid Token");
+	}
+	if (!decoded || typeof decoded !== "object" || typeof decoded.id !== "number") {
+		throw new AuthError("Invalid Token");
+	}
+	// Signed out everywhere / password changed / account deleted after this token was issued.
+	if (await isSessionRevoked(decoded.id, decoded.iat)) {
+		throw new AuthError("Session expired");
+	}
+	return decoded;
+}
 
 export class JwtAuth {
 	/**
-	 * Validates the user's authorization token.
-	 *
-	 * @param {Request} req - The request object.
-	 * @param {Response} res - The response object.
-	 * @param {NextFunction} next - The next function in the middleware chain.
-	 * @return {void} This function does not return a value.
+	 * Validates the user's session token and sets `req.user`.
+	 * Responds 401 so the dashboard can detect an expired/missing session.
 	 */
-	static validateUser(req: Request, res: Response, next: NextFunction) {
-		const unauthorized = (message: string) => {
-			// 401 lets the dashboard detect an expired/missing session and re-authenticate.
-			res.status(401).json({ message, result: null, success: false }).end();
-		};
+	static async validateUser(req: Request, res: Response, next: NextFunction) {
 		try {
-			const authHeader =
-				req.cookies?.access_token ||
-				(req.headers.authorization as string) ||
-				null;
-
-			if (!authHeader) {
-				unauthorized("Authorization header is missing");
-				return;
-			}
-			const token = authHeader?.replace("JWT ", "");
-			if (!token) {
-				unauthorized("Authorization Token is missing");
-				return;
-			}
-			const decodedToken = jwt.verify(
-				token,
-				__CONFIG__.SECRETS.JWT_SECRET_TOKEN,
-			) as IUser;
-			if (!decodedToken) {
-				unauthorized("Invalid Token");
-				return;
-			}
-
-			req.user = decodedToken;
-
-			next();
+			req.user = await authenticate(req);
 		} catch (error: any) {
-			unauthorized(
-				error?.name === "TokenExpiredError" ? "Session expired" : "Invalid Token",
-			);
+			const message = error instanceof AuthError ? error.message : "Invalid Token";
+			res.status(401).json({ message, result: null, success: false }).end();
 			return;
 		}
+		next();
 	}
+
 	/**
-	 * Validates if the user making the request is an admin.
-	 *
-	 * @param {Request} req - The request object.
-	 * @param {Response} res - The response object.
-	 * @param {NextFunction} next - The next function.
+	 * GET /auth/profile — session check that returns the current user row.
+	 * 401 when the token is missing/invalid/revoked or the account no longer exists.
 	 */
-
-	static Me(req: Request, res: Response, next: NextFunction) {
+	static async Me(req: Request, res: Response) {
 		try {
-			const authHeader =
-				req.cookies?.access_token ||
-				(req.headers.authorization as string) ||
-				null;
-
-			if (!authHeader) {
-				res
-					.json({
-						message: "Authorization header is missing",
-						result: null,
-						success: false,
-					})
-					.end();
-				return;
-			}
-			const token = authHeader?.replace("JWT ", "");
-			if (!token) {
-				res
-					.json({
-						message: "Authorization Token is missing",
-						result: null,
-						success: false,
-					})
-					.end();
-				return;
-			}
-			const decodedToken = jwt.verify(
-				token,
-				__CONFIG__.SECRETS.JWT_SECRET_TOKEN,
-			);
-			if (!decodedToken) {
-				res.json({ message: "Invalid Token", result: null, success: false });
+			const decoded = await authenticate(req);
+			const user = await userService.getProfile(decoded.id);
+			if (!user || !user.is_active) {
+				res.status(401).json({ message: "Session expired", result: null, success: false }).end();
 				return;
 			}
 			res
 				.json({
 					message: "Validated Token",
-					result: decodedToken,
+					result: userService.toProfile(user),
 					success: true,
 				})
 				.end();
-			return;
 		} catch (error: any) {
+			if (error instanceof AuthError) {
+				res.status(401).json({ message: error.message, result: null, success: false }).end();
+				return;
+			}
 			res
-				.json({
-					message: "Invalid Token",
-					result: error.message,
-					success: false,
-				})
+				.status(500)
+				.json({ message: "Could not load profile", result: null, success: false })
 				.end();
-			return;
 		}
 	}
 }
