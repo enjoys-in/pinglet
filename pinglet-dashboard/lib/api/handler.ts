@@ -8,7 +8,7 @@ import { signal } from "../requestController";
 import { TemplateCategoryResponse } from "../interfaces/template-category.interface";
 import { TemplateCategoryWithTemplate, TemplateResponse } from "../interfaces/templates.interface";
 import { AllProjectsResponse } from "../interfaces/project.interface";
-import { GetAllNotificationsResponse, NotificationLogRow, RecentNotification } from "../interfaces/notifications.interface";
+import { GetAllNotificationsResponse, NotificationLogRow, RecentNotification, ScheduledNotification } from "../interfaces/notifications.interface";
 import { WebhookResponse } from "../interfaces/webhook.interface";
 
 const adminRoutes = (url: string) => `/api/v1/admin${url}`
@@ -345,5 +345,15 @@ export class API {
     }
     static getFlowLogs(id: string) {
         return instance.get<ApiResponse<any[]>>('/api/v1/flows/' + id + '/logs')
+    }
+    /** Pending scheduled sends (POST /project/:id/send with `scheduleAt`), soonest first. */
+    static getScheduledNotifications(projectId?: string | number) {
+        return instance.get<ApiResponse<ScheduledNotification[]>>('/api/v1/scheduled-notifications', {
+            params: projectId !== undefined && projectId !== '' ? { projectId } : {},
+        })
+    }
+    /** Cancels a pending scheduled send (404 if unknown, 409 if it is already being sent). */
+    static cancelScheduledNotification(jobId: string) {
+        return instance.delete<ApiResponse<{ id: string } | null>>(`/api/v1/scheduled-notifications/${encodeURIComponent(jobId)}`)
     }
 }

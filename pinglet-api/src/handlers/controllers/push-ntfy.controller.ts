@@ -14,11 +14,9 @@ import {
 } from "@/factory/templates/widget.template";
 import { pushSubscriptionService } from "@/handlers/services/subscription.service";
 import { notificationInboxService } from "@/handlers/services/notification-inbox.service";
-import { isInQuietHours } from "@/handlers/services/notification-guards.service";
 import { livePresenceService } from "@/handlers/services/live-presence.service";
 import { unsubscribeAnalyticsService } from "@/handlers/services/unsubscribe-analytics.service";
 import { AppEvents } from "@/utils/services/Events";
-import { QueueService } from "@/utils/services/queue";
 import { Cache } from "@/utils/services/redis/cacheService";
 import {
 	type NotificationBody,
@@ -32,10 +30,17 @@ import { findOwnedProject } from "@/utils/helpers/ownership";
 import { invalidatePushSubscribersCache } from "@/utils/services/queue/event-listener";
 import { CacheKeys, CacheTTL } from "@/utils/types/cache";
 import { NotificationLifecycleEvent, ALLOWED_NOTIFICATION_EVENTS } from "@/utils/services/kafka/topics";
-
-const clients = new Map<string, Set<Response>>();
-
-const sendPushQueue = QueueService.createQueue("SEND_BROWSER_NOTIFICATION");
+import { addInPageClient, removeInPageClient } from "@/utils/services/sse/in-page-hub";
+import {
+	type SendProject,
+	checkPlanGuards,
+	sendNotificationCore,
+} from "@/handlers/services/notification-dispatch.service";
+import {
+	ScheduleLimitError,
+	parseScheduleAt,
+	scheduleNotification,
+} from "@/handlers/services/scheduled-notification.service";
 
 let base64Mp3: string | null = null;
 /** In-memory copy of public/scripts/v0.0.3/sw.js (see swJSFile). */
@@ -56,16 +61,6 @@ async function loadSdkWidget(wid: string): Promise<{ data: any; style_props: any
 	Cache.cache.set(key, JSON.stringify(value), { EX: 60 * 60 * 24 }).catch(() => {});
 	return value;
 }
-
-/** Project fields the send pipeline needs (cached under CacheKeys.ntfyProject). */
-type SendProject = {
-	id: number;
-	unique_id: string;
-	secret_key?: string | null;
-	quiet_hours?: any;
-	rate_limit?: any;
-	user?: { id: number } | null;
-};
 
 /**
  * Cached hot-path project lookup (invalidated on project/flow/webhook mutations
@@ -124,8 +119,8 @@ function sendInvalidPayload(res: Response, error: { format: () => unknown }) {
 }
 
 /**
- * Shared send pipeline used by POST /notifications/send (secret key),
- * POST /project/:id/send (dashboard, JWT + ownership) and
+ * HTTP wrapper around sendNotificationCore, used by POST /notifications/send
+ * (secret key), POST /project/:id/send (dashboard, JWT + ownership) and
  * POST /notifications/demo-send (marketing demo project only).
  * `body` must be a payload that passed notificationSchema (forwarded as-is) and
  * `project` must be the verified target project.
@@ -135,140 +130,11 @@ export async function dispatchNotification(
 	body: NotificationBody,
 	res: Response,
 ): Promise<void> {
-	const projectId = project.unique_id;
-	const { projectId: _ignored, ...rest } = body;
-
-	// --- Quiet hours check ---
-	if (isInQuietHours(project.quiet_hours)) {
-		res.status(429).json({
-			message: "Notifications are paused during quiet hours",
-			result: null,
-			success: false,
-		}).end();
-		return;
-	}
-
-	if (project.user?.id) {
-		// Single consolidated check: plan type (1 DB call) + quota (Redis-cached) + feature flags (in-memory)
-		const featuresToCheck: Array<"white_label" | "media_audio_video"> = [];
-		if (rest.overrides?.branding) featuresToCheck.push("white_label");
-		const mediaType = rest.body?.media?.type;
-		if (mediaType === "audio" || mediaType === "video") featuresToCheck.push("media_audio_video");
-
-		const { quota, features } = await planService.checkSendPermissions(project.user.id, featuresToCheck);
-
-		if (!quota.allowed) {
-			res
-				.status(403)
-				.json({
-					message: "Monthly notification limit reached for your plan",
-					result: { current: quota.current, max: quota.max },
-					success: false,
-				})
-				.end();
-			return;
-		}
-
-		if (rest.overrides?.branding && !features.white_label) {
-			res.status(403).json({
-				message: "Branding customization requires an Enterprise plan",
-				result: null,
-				success: false,
-			}).end();
-			return;
-		}
-
-		if ((mediaType === "audio" || mediaType === "video") && !features.media_audio_video) {
-			res.status(403).json({
-				message: "Audio and video media require a Professional or Enterprise plan",
-				result: null,
-				success: false,
-			}).end();
-			return;
-		}
-	}
-
-	// Log "request" event — fire-and-forget (Kafka + webhooks + flows handled by event-listener)
-	AppEvents.emit("notificationLifecycle", {
-		event: NotificationLifecycleEvent.REQUEST,
-		projectId,
-		userId: project.user?.id,
-		notificationId: projectId + "-" + Date.now(),
-		type: rest.type || "0",
-		data: rest,
-	});
-
-	const payloadObject = { ...rest, projectId };
-
-	if (rest.type === "-1" && rest?.data) {
-		sendPushQueue.add(
-			"send-browser-notification",
-			JSON.stringify(payloadObject),
-			{
-				jobId: `${projectId}-${Date.now()}`,
-				removeOnComplete: true,
-				removeOnFail: true,
-			},
-		);
-		res.setHeader("Content-Security-Policy", "img-src * data: 'self';");
-		res.setHeader("X-Content-Type-Options", "nosniff");
-		res.setHeader("X-Notification-Type", "push");
-		res
-			.json({
-				message: "OK",
-				result: "Notification Sent",
-				success: true,
-			})
-			.end();
-		AppEvents.emit("notificationLifecycle", {
-			event: NotificationLifecycleEvent.QUEUED,
-			projectId,
-			userId: project.user?.id,
-			notificationId: projectId + "-" + Date.now(),
-			type: rest.type,
-			data: rest,
-		});
-		return;
-	}
-	res.setHeader("X-Notification-Type", "custom");
-
-	const payload = JSON.stringify(payloadObject);
-	const listeners = clients.get(projectId);
-	listeners?.forEach((client) => {
-		if (client.writableEnded || client.destroyed) {
-			listeners.delete(client);
-			return;
-		}
-		client.write(`data: ${payload}\n\n`);
-	});
-	if (listeners && listeners.size === 0) clients.delete(projectId);
-
-	// Store in notification inbox — fire-and-forget via event emitter
-	AppEvents.emit("storeInbox", {
-		project_id: projectId,
-		title: (rest.data as any)?.title || rest.body?.title || "Notification",
-		body: (rest.data as any)?.body || rest.body?.description || "",
-		icon: (rest.data as any)?.icon || rest.body?.icon || "",
-		image: (rest.data as any)?.image || "",
-		url: rest.body?.url || "",
-		type: rest.type || "0",
-		data: rest.data || rest.body || {},
-	});
-
-	AppEvents.emit("notificationLifecycle", {
-		event: NotificationLifecycleEvent.SENT,
-		projectId,
-		userId: project.user?.id,
-		notificationId: projectId + "-" + Date.now(),
-		type: rest.type || "0",
-		data: rest,
-	});
+	const outcome = await sendNotificationCore(project, body);
+	for (const [name, value] of Object.entries(outcome.headers || {})) res.setHeader(name, value);
 	res
-		.json({
-			message: "OK",
-			result: "Notification Sent",
-			success: true,
-		})
+		.status(outcome.status)
+		.json({ message: outcome.message, result: outcome.result, success: outcome.success })
 		.end();
 }
 
@@ -703,12 +569,7 @@ class PushNtfyController {
 		});
 
 		res.write("\n");
-		let set = clients.get(projectId);
-		if (!set) {
-			set = new Set();
-			clients.set(projectId, set);
-		}
-		set.add(res);
+		addInPageClient(projectId, res);
 
 		// Track live presence
 		const connectionId = `${projectId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -719,10 +580,7 @@ class PushNtfyController {
 			if (cleaned) return;
 			cleaned = true;
 			clearInterval(heartbeatInterval);
-			const current = clients.get(projectId);
-			current?.delete(res);
-			// Drop empty sets, otherwise every projectId ever seen stays in memory.
-			if (current && current.size === 0) clients.delete(projectId);
+			removeInPageClient(projectId, res);
 			livePresenceService.disconnect(projectId, connectionId).catch(() => { });
 		};
 
@@ -780,24 +638,65 @@ class PushNtfyController {
 	 * caller must own the project; no secret key needed in the browser.
 	 * Body: same as /notifications/send; `projectId` is optional and forced to
 	 * the project's unique_id.
+	 * Optional `scheduleAt` (ISO 8601, future, ≤ 30 days ahead): instead of
+	 * sending now, a SCHEDULED_NOTIFICATION delayed job is queued and
+	 * `{ scheduled: true, jobId, scheduleAt }` is returned.
 	 */
 	sendFromDashboard = async (req: Request, res: Response) => {
 		try {
-			const project = await findOwnedProject(req.params.id, req.user?.id, {
-				select: { id: true, unique_id: true, quiet_hours: true, rate_limit: true, user: { id: true } },
+			const userId = req.user?.id;
+			const project = await findOwnedProject(req.params.id, userId, {
+				select: { id: true, unique_id: true, name: true, quiet_hours: true, rate_limit: true, user: { id: true } },
 				relations: { user: true },
 			});
-			if (!project) {
+			if (!project || typeof userId !== "number") {
 				res.status(404).json({ message: "Project not found", result: null, success: false }).end();
 				return;
 			}
-			const body = req.body && typeof req.body === "object" ? req.body : {};
+			const { scheduleAt: rawScheduleAt, ...body } =
+				req.body && typeof req.body === "object" ? (req.body as Record<string, any>) : ({} as Record<string, any>);
 			const payload = { ...body, projectId: project.unique_id };
 			const parsed = notificationSchema.safeParse(payload);
 			if (!parsed.success) {
 				sendInvalidPayload(res, parsed.error);
 				return;
 			}
+
+			if (rawScheduleAt !== undefined && rawScheduleAt !== null && rawScheduleAt !== "") {
+				const when = parseScheduleAt(rawScheduleAt);
+				if ("error" in when) {
+					res.status(400).json({ message: when.error, result: null, success: false }).end();
+					return;
+				}
+				// Fail fast on plan features; quota / quiet hours are evaluated at send time.
+				const { projectId: _p, ...rest } = payload as NotificationBody;
+				const denied = await checkPlanGuards(project as SendProject, rest, { skipQuota: true });
+				if (denied) {
+					res.status(denied.status).json({ message: denied.message, result: denied.result, success: false }).end();
+					return;
+				}
+				try {
+					const scheduled = await scheduleNotification({
+						project,
+						userId,
+						body: payload as NotificationBody,
+						scheduleAt: when.date,
+					});
+					res.json({
+						message: "Notification scheduled",
+						result: { scheduled: true, ...scheduled },
+						success: true,
+					}).end();
+				} catch (err) {
+					if (err instanceof ScheduleLimitError) {
+						res.status(429).json({ message: err.message, result: null, success: false }).end();
+						return;
+					}
+					throw err;
+				}
+				return;
+			}
+
 			await dispatchNotification(project as SendProject, payload as NotificationBody, res);
 		} catch (error) {
 			sendCatchAll(res, error);

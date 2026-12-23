@@ -21,6 +21,7 @@ import { checkPlanQuota, requireFeature } from "@/middlewares/plan.middleware";
 import { ALLOWED_NOTIFICATION_EVENTS } from "@/utils/services/kafka/topics";
 import { WebhookEvent } from "@/factory/entities/webhook.entity";
 import pushNtfyController from "@/handlers/controllers/push-ntfy.controller";
+import scheduledNotificationController from "@/handlers/controllers/user/scheduled-notification.controller";
 import { Router } from "express";
 
 const router: Router = Router();
@@ -42,6 +43,9 @@ router.get("/project/:id/secret", ProjectController.default.getProjectSecret);
 router.post("/project/:id/secret/rotate", ProjectController.default.rotateProjectSecret);
 // Dashboard-initiated send (JWT + ownership; no secret key in the browser)
 router.post("/project/:id/send", pushNtfyController.sendFromDashboard);
+// Scheduled sends (created by POST /project/:id/send with `scheduleAt`)
+router.get("/scheduled-notifications", scheduledNotificationController.list);
+router.delete("/scheduled-notifications/:jobId", scheduledNotificationController.cancel);
 
 // // User
 // router.use("/user", UserAuthController.default);

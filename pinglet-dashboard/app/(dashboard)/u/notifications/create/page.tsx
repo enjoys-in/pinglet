@@ -45,9 +45,10 @@ import type { AllProjectsResponse } from "@/lib/interfaces/project.interface";
 import { getCachedProjects, refreshProjectsCache } from "../../_lib/cache";
 
 /**
- * Sends through API.demoNotification, which forwards to API.sendProjectNotification
- * (JWT-protected POST /api/v1/project/:id/send; the public /notifications/send endpoint
- * now requires the project secret key). The payload follows the send schema
+ * Sends through API.sendProjectNotification (JWT-protected POST /api/v1/project/:id/send;
+ * the public /notifications/send endpoint requires the project secret key). With
+ * "Schedule for later" the same payload carries `scheduleAt` (ISO 8601) and the API
+ * queues a delayed job instead of sending now. The payload follows the send schema
  * in pinglet-api/src/utils/validators/notfication-send.ts:
  *  - type "0"  → in-page notification: { projectId, type, variant, body: { title, description, icon, url, media, buttons }, overrides }
  *  - type "-1" → browser push:        { projectId, type, variant, data: { title, body, icon, image, data: { url }, actions, silent, requireInteraction } }
@@ -83,8 +84,21 @@ const formSchema = z
     autoDismiss: z.boolean(),
     silent: z.boolean(),
     requireInteraction: z.boolean(),
+    scheduleEnabled: z.boolean(),
+    /** `datetime-local` value, in the browser's timezone */
+    scheduleAt: z.string().optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.scheduleEnabled) {
+      const at = parseLocalDateTime(v.scheduleAt);
+      if (!at) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["scheduleAt"], message: "Pick a date and time" });
+      } else if (at.getTime() <= Date.now() + 60_000) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["scheduleAt"], message: "Pick a time at least a minute from now" });
+      } else if (at.getTime() - Date.now() > MAX_SCHEDULE_AHEAD_MS) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["scheduleAt"], message: "You can schedule up to 30 days ahead" });
+      }
+    }
     if (v.mediaType !== "none" && !v.mediaUrl) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mediaUrl"], message: "Media URL is required" });
     }
@@ -109,6 +123,24 @@ const formSchema = z
   });
 
 type NotificationForm = z.infer<typeof formSchema>;
+
+const MAX_SCHEDULE_AHEAD_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** `YYYY-MM-DDTHH:mm` (datetime-local, interpreted in the browser's timezone) → Date. */
+function parseLocalDateTime(value: string | undefined): Date | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Date → `YYYY-MM-DDTHH:mm` in local time, for datetime-local min/max/default. */
+function toLocalInputValue(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const formatScheduled = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function withUtm(url: string | undefined, v: NotificationForm) {
   if (!url) return url;
@@ -213,6 +245,8 @@ export default function CreateNotificationPage() {
       autoDismiss: false,
       silent: false,
       requireInteraction: false,
+      scheduleEnabled: false,
+      scheduleAt: "",
     },
   });
   const { fields: buttonFields, append, remove } = useFieldArray({ control: form.control, name: "buttons" });
@@ -239,6 +273,17 @@ export default function CreateNotificationPage() {
   const values = form.watch();
   const isPush = values.type === "-1";
   const maxButtons = isPush ? 2 : 3;
+  const isScheduled = values.scheduleEnabled;
+  const timeZone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return "local time";
+    }
+  }, []);
+  // Recomputed per render so the picker's bounds track the clock.
+  const scheduleMin = toLocalInputValue(new Date(Date.now() + 2 * 60_000));
+  const scheduleMax = toLocalInputValue(new Date(Date.now() + MAX_SCHEDULE_AHEAD_MS - 60_000));
 
   // Websites are derived from the project rows (website_id / website_name / website_domain).
   const websites = useMemo(() => {
@@ -276,8 +321,22 @@ export default function CreateNotificationPage() {
     }
     setSending(true);
     try {
-      const { data } = await API.demoNotification(buildPayload(v, project));
+      const scheduleDate = v.scheduleEnabled ? parseLocalDateTime(v.scheduleAt) : null;
+      if (v.scheduleEnabled && !scheduleDate) throw new Error("Pick a date and time");
+      const payload = buildPayload(v, project);
+      const { data } = await API.sendProjectNotification(
+        scheduleDate ? { ...payload, scheduleAt: scheduleDate.toISOString() } : payload,
+      );
       if (!data?.success) throw Object.assign(new Error(data?.message || "Failed to send"), { details: data?.result });
+      if (scheduleDate) {
+        const at = typeof data.result?.scheduleAt === "string" ? data.result.scheduleAt : scheduleDate.toISOString();
+        toast({
+          title: `Scheduled for ${formatScheduled(at)}`,
+          description: `${project.name} · ${isPush ? "browser push" : "in-page"}. You can cancel it from the Scheduled tab.`,
+        });
+        router.push("/u/notifications?tab=scheduled");
+        return;
+      }
       toast({
         title: "Notification sent",
         description: isPush
@@ -731,24 +790,88 @@ export default function CreateNotificationPage() {
               )}
             </FormSection>
 
-            {/* Scheduling — no backend yet */}
-            <FormSection title="Scheduling" description="Notifications are sent immediately.">
-              <div className="flex items-center justify-between gap-3 opacity-70" aria-disabled>
-                <div className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                    <Calendar className="h-4 w-4" />
-                  </span>
-                  <p className="text-sm text-muted-foreground">Scheduled delivery isn&apos;t available yet.</p>
-                </div>
-                <Badge variant="muted">Coming soon</Badge>
-              </div>
+            {/* Scheduling */}
+            <FormSection
+              title="Scheduling"
+              description={isScheduled ? `Sent at the chosen time (${timeZone}). Plan limits and quiet hours apply at send time.` : "Notifications are sent immediately."}
+            >
+              <FormField
+                control={form.control}
+                name="scheduleEnabled"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between gap-3 space-y-0 rounded-lg border p-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={cn(
+                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                          field.value ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        <Calendar className="h-4 w-4" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <FormLabel>Schedule for later</FormLabel>
+                        <FormDescription>Up to 30 days ahead</FormDescription>
+                      </div>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={(checked) => {
+                          field.onChange(checked);
+                          if (checked && !form.getValues("scheduleAt")) {
+                            // Default: next full hour at least 15 minutes out.
+                            const d = new Date(Date.now() + 15 * 60_000);
+                            d.setMinutes(0, 0, 0);
+                            d.setHours(d.getHours() + 1);
+                            form.setValue("scheduleAt", toLocalInputValue(d));
+                          }
+                          if (!checked) form.clearErrors("scheduleAt");
+                        }}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              {isScheduled && (
+                <FormField
+                  control={form.control}
+                  name="scheduleAt"
+                  render={({ field }) => {
+                    const at = parseLocalDateTime(field.value);
+                    return (
+                      <FormItem className="max-w-sm">
+                        <FormLabel>Send at</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="datetime-local"
+                            className="numeric"
+                            min={scheduleMin}
+                            max={scheduleMax}
+                            value={field.value ?? ""}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            name={field.name}
+                            ref={field.ref}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {at ? <>Sends {formatScheduled(at.toISOString())} ({timeZone})</> : <>Your timezone: {timeZone}</>}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
+                />
+              )}
             </FormSection>
 
             <FormFooter
               hint={
                 selectedProject ? (
                   <>
-                    Sending to <span className="font-medium text-foreground">{selectedProject.name}</span>
+                    {isScheduled ? "Scheduling for " : "Sending to "}
+                    <span className="font-medium text-foreground">{selectedProject.name}</span>
                     {isPush ? " push subscribers" : " live visitors"}
                   </>
                 ) : (
@@ -760,8 +883,14 @@ export default function CreateNotificationPage() {
                 <Link href="/u/notifications">Cancel</Link>
               </Button>
               <Button type="submit" disabled={sending || !selectedProject}>
-                {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                {sending ? "Sending..." : "Send now"}
+                {sending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : isScheduled ? (
+                  <Calendar className="mr-2 h-4 w-4" />
+                ) : (
+                  <Send className="mr-2 h-4 w-4" />
+                )}
+                {sending ? (isScheduled ? "Scheduling..." : "Sending...") : isScheduled ? "Schedule" : "Send now"}
               </Button>
             </FormFooter>
           </form>

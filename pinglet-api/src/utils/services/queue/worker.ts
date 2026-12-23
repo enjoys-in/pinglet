@@ -16,6 +16,10 @@ import type { NotificationEvent } from "../kafka";
 import { AppEvents } from "@/utils/services/Events";
 import { NotificationLifecycleEvent } from "@/utils/services/kafka/topics";
 import { executeFlow } from "../flow-engine";
+import {
+	type ScheduledJobData,
+	processScheduledJob,
+} from "@/handlers/services/scheduled-notification.service";
 import { SsrfBlockedError, safeFetch } from "@/utils/helpers/ssrf-guard";
 import {
 	PUSH_SUBSCRIBERS_CACHE_TTL_SECONDS,
@@ -63,6 +67,7 @@ export class ListenWorkers extends QueueService {
 		ListenWorkers.ProcessSendtoKafka();
 		ListenWorkers.ProcessTriggerWebhook();
 		ListenWorkers.ProcessExecuteFlow();
+		ListenWorkers.ProcessScheduledNotification();
 	}
 
 	static async closeAll(): Promise<void> {
@@ -455,6 +460,31 @@ export class ListenWorkers extends QueueService {
 		});
 		worker.on("error", async (error: Error) => {
 			console.error("Flow worker error:", error);
+		});
+		ListenWorkers.workers.push(worker);
+	}
+
+	// ── Worker 5: SCHEDULED_NOTIFICATION (delayed dashboard sends) ──
+	// Runs the normal send pipeline at the scheduled time. Browser push is
+	// re-enqueued on SEND_BROWSER_NOTIFICATION; in-page payloads are published to
+	// the API instances' SSE clients through in-page-hub (Redis pub/sub fan-out).
+	private static ProcessScheduledNotification() {
+		const worker = new Worker<ScheduledJobData>(
+			QUEUE_NAME.SCHEDULED_NOTIFICATION,
+			async (job) => processScheduledJob(job),
+			{
+				connection: ListenWorkers.connection,
+				concurrency: 5,
+			},
+		);
+		worker.on("completed", (job, result) => {
+			console.log(`Scheduled notification ${job.id} completed (${result?.status ?? "?"} ${result?.message ?? ""})`);
+		});
+		worker.on("failed", (job, err) => {
+			console.error(`Scheduled notification ${job?.id} failed (attempt ${job?.attemptsMade ?? "?"}):`, err.message);
+		});
+		worker.on("error", (error: Error) => {
+			console.error("Scheduled notification worker error:", error);
 		});
 		ListenWorkers.workers.push(worker);
 	}

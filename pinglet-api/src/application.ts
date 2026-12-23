@@ -26,6 +26,7 @@ import { Cache } from "./utils/services/redis/cacheService";
 import { QueueService } from "./utils/services/queue";
 import "./handlers/cron-jobs";
 import "./utils/services/queue/event-listener";
+import { startInPageSubscriber, stopInPageSubscriber } from "./utils/services/sse/in-page-hub";
 
 const io = getSocketIo();
 const allowedWithCreds = Cors.getAllowedOrigins();
@@ -163,6 +164,8 @@ class AppServer {
 			.listen(AppServer.PORT, () => {
 				io.attach(server);
 				AppEvents.emit("ready");
+				// In-page (SSE) fan-out from other API instances and the worker (scheduled sends).
+				startInPageSubscriber();
 				console.log(
 					blue(`Application Started Successfully on ${__CONFIG__.APP.APP_URL}`),
 				);
@@ -243,6 +246,7 @@ class AppServer {
 		AppEvents.emit("shutdown");
 		// Close all BullMQ queues
 		try { await QueueService.closeAll(); } catch {}
+		try { await stopInPageSubscriber(); } catch {}
 		// Close Database + Redis
 		try { await CloseConnection(); } catch {}
 		try { await Cache.closeClonnection(); } catch {}

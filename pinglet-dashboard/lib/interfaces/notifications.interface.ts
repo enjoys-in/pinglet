@@ -38,7 +38,7 @@ export interface RecentNotification {
   icon: string | null
   image: string | null
   url: string | null
-  /** "0" = template-less, "1" = template, "-1" = custom/glassmorphism */
+  /** "-1" = browser push, "0" = in-page, "1" = template, "2" = glassmorphism */
   type: string
   created_at: string
 }
@@ -72,4 +72,28 @@ export interface NotificationLogRow {
   notification_id: string | null
   metadata: Record<string, any> | null
   created_at: string
+}
+
+/** Pending scheduled send from GET /scheduled-notifications. */
+export interface ScheduledNotification {
+  /** BullMQ job id (use it to cancel) */
+  id: string
+  /** Project unique_id */
+  projectId: string
+  /** Project numeric id */
+  projectDbId: number
+  projectName: string
+  title: string
+  /** "-1" = browser push, "0" = in-page, "1" = template, "2" = glassmorphism */
+  type: string
+  /** ISO 8601 */
+  scheduleAt: string
+  createdAt: string
+}
+
+/** `result` of POST /project/:id/send when `scheduleAt` is given. */
+export interface ScheduledSendResult {
+  scheduled: true
+  jobId: string
+  scheduleAt: string
 }
