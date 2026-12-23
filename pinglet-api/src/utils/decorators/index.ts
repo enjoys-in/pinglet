@@ -298,33 +298,32 @@ export function onEnableHook() {
  *   synchronously.
  * @return {Function} - A decorator function that registers the event listener.
  */
-// export function OnEvent(event: string, options?: { async: boolean }) {
-//     return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
-//         const originalMethod = descriptor.value;
-//         AppEvents.on(event, async (message: any) => {
-//             if (options?.async) {
-//                 await originalMethod.apply(target, [message]);
-//             } else {
-//                 originalMethod.apply(target, [message]);
-//             }
-//         });
-//     };
-// }
-
+/**
+ * Subscribes a method to an AppEvents event. Registration happens ONCE, when the
+ * class is defined. (Previously the listener was attached only when the method
+ * was called, which never happened, so events like "triggerWebhook" were dropped;
+ * calling it repeatedly would have stacked duplicate listeners.)
+ * Decorated methods run with the class prototype as `this`, so they must not
+ * depend on constructor state.
+ */
 export function OnEvent(event: string, options?: { async: boolean }) {
 	return (target: any, propertyKey: string, descriptor: PropertyDescriptor) => {
 		const originalMethod = descriptor.value;
+		const registry: Set<string> = (target.__onEventRegistered ??= new Set());
+		const id = `${event}:${propertyKey}`;
+		if (registry.has(id)) return;
+		registry.add(id);
 
-		descriptor.value = function (...args: any[]) {
-			const boundMethod = originalMethod.bind(this);
-
-			AppEvents.on(event, async (message: any) => {
+		AppEvents.on(event, async (message: any) => {
+			try {
 				if (options?.async) {
-					await boundMethod(message);
+					await originalMethod.call(target, message);
 				} else {
-					boundMethod(message);
+					originalMethod.call(target, message);
 				}
-			});
-		};
+			} catch (err: any) {
+				console.error(`[OnEvent:${event}] ${propertyKey} failed:`, err?.message ?? err);
+			}
+		});
 	};
 }
