@@ -82,7 +82,7 @@ pinglet/
 | **Backend** | NestJS, PostgreSQL, TypeORM, Redis, BullMQ, Socket.io |
 | **Frontend** | Next.js 15, React 19, Tailwind CSS, shadcn/ui, Zustand, React Flow, Recharts |
 | **SDK** | Vanilla JS (~15KB), SSE, Web Push, Service Worker |
-| **Infra** | Docker, PM2, Nginx |
+| **Infra** | Docker, Nginx |
 
 ---
 
@@ -216,17 +216,22 @@ GET|PUT|DELETE  /api/v1/webhooks/:id
 
 ## Deployment
 
+Everything runs in Docker. Configuration is read at **runtime** from `.env`
+(`--env-file`), so one image works in every environment.
+
 ```bash
-# Build
-cd pinglet-api && npm run build
-cd pinglet-dashboard && npm run build
+# API — three containers from one image: api, worker (BullMQ), consumer (event bus)
+cd pinglet-api
+docker compose up -d --build        # or ./build.sh
 
-# Docker
-docker-compose up -d
-
-# PM2
-pm2 start ecosystem.config.js --env production
+# Dashboard
+cd pinglet-dashboard
+./build.sh                          # docker build + docker run --env-file .env
 ```
+
+The API needs all three processes: `api` serves HTTP/SSE, `worker` sends pushes and
+runs flows/webhooks, and `consumer` ingests analytics events from the event bus
+(Valkey Streams by default — see `EVENT_BUS_DRIVER` in `.env.example`).
 
 ---
 

@@ -9,6 +9,9 @@ import winston from "winston";
 import { createLogger, format, transports } from "winston";
 const { combine, timestamp, label, printf, colorize } = format;
 const LogsPath = path.join(process.cwd(), "src", "logs");
+// Every file transport is size-capped: inside a container these files otherwise
+// grow forever in the writable layer (5 MB x 5 files = 25 MB max per log).
+const ROTATE = { maxsize: 5 * 1024 * 1024, maxFiles: 5, tailable: true } as const;
 
 const Colors: Record<LoggingLevel, string> = {
 	info: "blue",
@@ -78,15 +81,16 @@ class Logger {
 					new transports.File({
 						filename: `${LogsPath}/error.log`,
 						level: "error",
+						...ROTATE,
 					}),
 					new transports.File(this.LoggingOptions().file),
 					new transports.Console(this.LoggingOptions().console),
 				],
 				rejectionHandlers: [
-					new transports.File({ filename: `${LogsPath}/rejection.log` }),
+					new transports.File({ filename: `${LogsPath}/rejection.log`, ...ROTATE }),
 				],
 				exceptionHandlers: [
-					new transports.File({ filename: `${LogsPath}/error.log` }),
+					new transports.File({ filename: `${LogsPath}/exceptions.log`, ...ROTATE }),
 				],
 				exitOnError: false,
 			});
