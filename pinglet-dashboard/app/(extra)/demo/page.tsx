@@ -21,6 +21,9 @@ import { API } from "@/lib/api/handler"
 import { __config } from "@/constants/config"
 import { DEFAULT_IMAGE } from "@/lib/utils"
 import { showToast } from "@/components/brand-toaster/toastContainer"
+import { PageHero } from "@/components/marketing/page-hero"
+import { Container, SectionHeading } from "@/components/marketing/layout-primitives"
+import { CodeBlock } from "@/components/marketing/code-block"
 
 // ─── Notification Types ────────────────────────────────────────────────────────
 const NOTIFICATION_TYPES = [
@@ -30,8 +33,6 @@ const NOTIFICATION_TYPES = [
     icon: Smartphone,
     description: "Native OS push notification via service worker. Works even if the tab is closed.",
     badge: "OS Level",
-    color: "from-blue-600 to-cyan-500",
-    gradient: "bg-gradient-to-br from-blue-600/10 to-cyan-500/10 border-blue-500/20",
   },
   {
     id: "0",
@@ -39,8 +40,6 @@ const NOTIFICATION_TYPES = [
     icon: Layers,
     description: "Frosted-glass card notification with rich media, stacking, tag dedup, and dark mode.",
     badge: "Live",
-    color: "from-purple-600 to-pink-500",
-    gradient: "bg-gradient-to-br from-purple-600/10 to-pink-500/10 border-purple-500/20",
   },
   {
     id: "1",
@@ -48,8 +47,6 @@ const NOTIFICATION_TYPES = [
     icon: Code2,
     description: "Server-rendered HTML template with custom variables and branding.",
     badge: "Template",
-    color: "from-amber-500 to-orange-500",
-    gradient: "bg-gradient-to-br from-amber-500/10 to-orange-500/10 border-amber-500/20",
   },
   {
     id: "2",
@@ -57,8 +54,6 @@ const NOTIFICATION_TYPES = [
     icon: Monitor,
     description: "Backward compatible alias for Type 0. Both render identically in v0.0.3.",
     badge: "Compat",
-    color: "from-emerald-500 to-teal-500",
-    gradient: "bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-emerald-500/20",
   },
 ]
 
@@ -224,10 +219,17 @@ export default function PlaygroundPage() {
     setSending(true)
     try {
       const payload = buildPayload(data)
-      const res = await API.demoNotification(payload)
+      const res = await API.publicDemoNotification(payload)
       showToast({ title: res.data.message || "Notification sent!", type: "success", duration: 4000 })
     } catch (err: any) {
-      showToast({ title: err?.response?.data?.message || "Failed to send", type: "error", duration: 5000 })
+      const status: number | undefined = err?.response?.status
+      const fallback =
+        status === 404
+          ? "The demo project isn't configured on this server."
+          : status === 429
+            ? "Too many demo sends. Please wait a moment and try again."
+            : "Failed to send"
+      showToast({ title: err?.response?.data?.message || fallback, type: "error", duration: 5000 })
     } finally {
       setSending(false)
     }
@@ -245,25 +247,20 @@ export default function PlaygroundPage() {
   const maxButtons = selectedType === "-1" ? 2 : 3
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/30">
-      {/* Hero */}
-      <div className="relative overflow-hidden border-b border-border/40">
-        <div className="absolute inset-0 bg-gradient-to-r from-purple-500/5 via-transparent to-pink-500/5" />
-        <div className="relative max-w-6xl mx-auto px-6 py-16 text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-sm font-medium mb-6">
-            <Zap className="w-3.5 h-3.5" />
-            Interactive Playground
-          </div>
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight bg-gradient-to-r from-foreground via-foreground to-foreground/70 bg-clip-text text-transparent mb-4">
-            Notification Playground
-          </h1>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Test all Pinglet notification types in real-time. Configure, preview the payload, and send.
-          </p>
-
-          {/* Full-fledged demo links */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <span className="text-sm text-muted-foreground mr-1">Try full demos:</span>
+    <main id="main" className="flex-1">
+      <PageHero
+        eyebrow="Interactive playground"
+        title="Notification Playground"
+        description="Test all Pinglet notification types in real-time. Configure, preview the payload, and send."
+        actions={
+          <>
+            <a
+              href="/payload-creator"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              Payload Creator
+            </a>
             {[
               { label: "Demo v1", path: "/api/v1/public/demo.html" },
               { label: "Demo v2", path: "/api/v1/public/v2-demo.html" },
@@ -272,24 +269,20 @@ export default function PlaygroundPage() {
               <button
                 key={d.path}
                 onClick={() => window.open(`${__config.APP.BASE_URL}${d.path}`, "_blank", "noopener")}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-border/50 bg-card/80 text-sm font-medium text-foreground hover:bg-primary/10 hover:border-primary/30 transition-all duration-200"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card px-4 text-sm font-medium text-foreground shadow-xs transition-colors hover:border-primary/30 hover:bg-muted"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
                 {d.label}
               </button>
             ))}
-            <a href="/payload-creator" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-primary/30 bg-primary/5 text-sm font-medium text-primary hover:bg-primary/10 transition-all duration-200">
-              <Code2 className="w-3.5 h-3.5" />
-              Payload Creator
-            </a>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <div className="max-w-6xl mx-auto px-6 py-10">
+      <Container className="py-12 md:py-16">
         {/* Type Selector */}
         <div className="mb-10">
-          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">Choose Notification Type</h2>
+          <h2 className="eyebrow mb-4">Choose notification type</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {NOTIFICATION_TYPES.map((type) => {
               const Icon = type.icon
@@ -299,24 +292,25 @@ export default function PlaygroundPage() {
                   key={type.id}
                   type="button"
                   onClick={() => setSelectedType(type.id)}
-                  className={`group relative text-left p-5 rounded-2xl border-2 transition-all duration-300 ${
+                  aria-pressed={isActive}
+                  className={`group relative overflow-hidden rounded-xl border bg-card p-5 text-left shadow-sm transition-[border-color,box-shadow] duration-200 ${
                     isActive
-                      ? `${type.gradient} border-current shadow-lg scale-[1.02]`
-                      : "bg-card/50 border-border/50 hover:border-border hover:shadow-md hover:scale-[1.01]"
+                      ? "border-primary/60 ring-1 ring-primary/40 shadow-md"
+                      : "hover:border-primary/30 hover:shadow-md"
                   }`}
                 >
                   <div className="flex items-start justify-between mb-3">
-                    <div className={`p-2.5 rounded-xl bg-gradient-to-br ${type.color} shadow-md`}>
-                      <Icon className="w-5 h-5 text-white" />
+                    <div className={`rounded-lg p-2.5 transition-colors ${isActive ? "bg-primary text-primary-foreground" : "bg-primary-soft text-primary"}`}>
+                      <Icon className="w-5 h-5" />
                     </div>
-                    <Badge variant={isActive ? "default" : "secondary"} className="text-[10px] px-2 py-0.5">
+                    <Badge variant={isActive ? "soft" : "muted"} className="font-mono text-[10px] px-2 py-0.5">
                       {type.badge}
                     </Badge>
                   </div>
                   <h3 className="font-semibold text-foreground mb-1 text-sm">{type.label}</h3>
                   <p className="text-xs text-muted-foreground leading-relaxed">{type.description}</p>
                   {isActive && (
-                    <div className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-1 rounded-t-full bg-gradient-to-r ${type.color}`} />
+                    <div className="absolute inset-x-0 bottom-0 h-0.5 bg-primary" />
                   )}
                 </button>
               )
@@ -330,7 +324,7 @@ export default function PlaygroundPage() {
               {/* ── Left: Form Fields (3/5) ── */}
               <div className="lg:col-span-3 space-y-6">
                 {/* Content Card */}
-                <Card className="border-border/50 shadow-sm">
+                <Card className="shadow-sm">
                   <CardContent className="p-6 space-y-5">
                     <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                       <Bell className="w-4 h-4 text-primary" />
@@ -339,14 +333,14 @@ export default function PlaygroundPage() {
                     <FormField control={form.control} name="title" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Title <span className="text-destructive">*</span></FormLabel>
-                        <FormControl><Input placeholder="Hello from Pinglet!" className="bg-muted/30" {...field} /></FormControl>
+                        <FormControl><Input placeholder="Hello from Pinglet!" className="bg-surface" {...field} /></FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
                     <FormField control={form.control} name="description" render={({ field }) => (
                       <FormItem>
                         <FormLabel>Description</FormLabel>
-                        <FormControl><Textarea placeholder="Notification body text..." rows={3} className="bg-muted/30 resize-none" {...field} /></FormControl>
+                        <FormControl><Textarea placeholder="Notification body text..." rows={3} className="bg-surface resize-none" {...field} /></FormControl>
                         <FormMessage />
                       </FormItem>
                     )} />
@@ -355,34 +349,34 @@ export default function PlaygroundPage() {
 
                 {/* Type -1: Browser Push */}
                 {selectedType === "-1" && (
-                  <Card className="border-blue-500/20 shadow-sm">
+                  <Card className="shadow-sm">
                     <CardContent className="p-6 space-y-5">
                       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                        <Smartphone className="w-4 h-4 text-blue-500" />
+                        <Smartphone className="w-4 h-4 text-primary" />
                         Browser Push Options
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <FormField control={form.control} name="pushIcon" render={({ field }) => (
                           <FormItem>
                             <FormLabel>Icon URL</FormLabel>
-                            <FormControl><Input placeholder="https://..." className="bg-muted/30" {...field} /></FormControl>
+                            <FormControl><Input placeholder="https://..." className="bg-surface" {...field} /></FormControl>
                           </FormItem>
                         )} />
                         <FormField control={form.control} name="pushImage" render={({ field }) => (
                           <FormItem>
                             <FormLabel>Image URL</FormLabel>
-                            <FormControl><Input placeholder="https://..." className="bg-muted/30" {...field} /></FormControl>
+                            <FormControl><Input placeholder="https://..." className="bg-surface" {...field} /></FormControl>
                           </FormItem>
                         )} />
                       </div>
                       <FormField control={form.control} name="pushUrl" render={({ field }) => (
                         <FormItem>
                           <FormLabel>Click URL</FormLabel>
-                          <FormControl><Input placeholder="https://example.com" className="bg-muted/30" {...field} /></FormControl>
+                          <FormControl><Input placeholder="https://example.com" className="bg-surface" {...field} /></FormControl>
                         </FormItem>
                       )} />
                       <FormField control={form.control} name="requireInteraction" render={({ field }) => (
-                        <FormItem className="flex items-center justify-between rounded-lg border border-border/50 p-4">
+                        <FormItem className="flex items-center justify-between rounded-lg border bg-surface p-4">
                           <div>
                             <FormLabel className="mb-0">Require Interaction</FormLabel>
                             <p className="text-xs text-muted-foreground">Won&apos;t auto-dismiss until user clicks</p>
@@ -398,39 +392,39 @@ export default function PlaygroundPage() {
 
                 {/* Type 0 & 2: Glassmorphism */}
                 {(selectedType === "0" || selectedType === "2") && (
-                  <Card className={`shadow-sm ${selectedType === "2" ? "border-emerald-500/20" : "border-purple-500/20"}`}>
+                  <Card className="shadow-sm">
                     <CardContent className="p-6 space-y-5">
                       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                         {selectedType === "2"
-                          ? <Monitor className="w-4 h-4 text-emerald-500" />
-                          : <Layers className="w-4 h-4 text-purple-500" />}
+                          ? <Monitor className="w-4 h-4 text-primary" />
+                          : <Layers className="w-4 h-4 text-primary" />}
                         Glassmorphism Options
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <FormField control={form.control} name="bodyIcon" render={({ field }) => (
                           <FormItem>
                             <FormLabel>Icon (URL, emoji, or text)</FormLabel>
-                            <FormControl><Input placeholder="https://... or 🔥" className="bg-muted/30" {...field} /></FormControl>
+                            <FormControl><Input placeholder="https://... or 🔥" className="bg-surface" {...field} /></FormControl>
                           </FormItem>
                         )} />
                         <FormField control={form.control} name="bodyLogo" render={({ field }) => (
                           <FormItem>
                             <FormLabel>Logo URL</FormLabel>
-                            <FormControl><Input placeholder="https://..." className="bg-muted/30" {...field} /></FormControl>
+                            <FormControl><Input placeholder="https://..." className="bg-surface" {...field} /></FormControl>
                           </FormItem>
                         )} />
                       </div>
                       <FormField control={form.control} name="bodyUrl" render={({ field }) => (
                         <FormItem>
                           <FormLabel>Click-Through URL</FormLabel>
-                          <FormControl><Input placeholder="https://example.com" className="bg-muted/30" {...field} /></FormControl>
+                          <FormControl><Input placeholder="https://example.com" className="bg-surface" {...field} /></FormControl>
                         </FormItem>
                       )} />
                       {(selectedType === "0" || selectedType === "2") && (
                         <FormField control={form.control} name="tag" render={({ field }) => (
                           <FormItem>
                             <FormLabel>Tag (dedup key)</FormLabel>
-                            <FormControl><Input placeholder="promo-summer-2026" className="bg-muted/30" {...field} /></FormControl>
+                            <FormControl><Input placeholder="promo-summer-2026" className="bg-surface" {...field} /></FormControl>
                             <p className="text-xs text-muted-foreground">Same tag replaces the active notification</p>
                           </FormItem>
                         )} />
@@ -454,10 +448,11 @@ export default function PlaygroundPage() {
                                 key={opt.id}
                                 type="button"
                                 onClick={() => form.setValue("mediaType", opt.id)}
-                                className={`flex flex-col items-center gap-1 p-3 rounded-xl border-2 text-xs font-medium transition-all ${
+                                aria-pressed={isActive}
+                                className={`flex flex-col items-center gap-1 rounded-lg border p-3 text-xs font-medium transition-colors ${
                                   isActive
-                                    ? "border-primary bg-primary/5 text-primary"
-                                    : "border-border/50 text-muted-foreground hover:border-border"
+                                    ? "border-primary/60 bg-primary-soft text-primary"
+                                    : "bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground"
                                 }`}
                               >
                                 <span className="text-lg">{opt.icon}</span>
@@ -470,7 +465,7 @@ export default function PlaygroundPage() {
                           <FormField control={form.control} name="mediaSrc" render={({ field }) => (
                             <FormItem>
                               <FormLabel className="text-xs">Custom Media URL <span className="text-muted-foreground">(leave empty for preset)</span></FormLabel>
-                              <FormControl><Input placeholder="https://..." className="bg-muted/30 text-sm" {...field} /></FormControl>
+                              <FormControl><Input placeholder="https://..." className="bg-surface text-sm" {...field} /></FormControl>
                             </FormItem>
                           )} />
                         )}
@@ -481,27 +476,27 @@ export default function PlaygroundPage() {
 
                 {/* Type 1: Template */}
                 {selectedType === "1" && (
-                  <Card className="border-amber-500/20 shadow-sm">
+                  <Card className="shadow-sm">
                     <CardContent className="p-6 space-y-5">
                       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                        <Code2 className="w-4 h-4 text-amber-500" />
+                        <Code2 className="w-4 h-4 text-primary" />
                         Template Options
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <FormField control={form.control} name="templateId" render={({ field }) => (
                           <FormItem>
                             <FormLabel>Template ID <span className="text-destructive">*</span></FormLabel>
-                            <FormControl><Input placeholder="template-abc" className="bg-muted/30" {...field} /></FormControl>
+                            <FormControl><Input placeholder="template-abc" className="bg-surface" {...field} /></FormControl>
                           </FormItem>
                         )} />
                         <FormField control={form.control} name="variant" render={({ field }) => (
                           <FormItem>
                             <FormLabel>Variant</FormLabel>
-                            <FormControl><Input placeholder="default" className="bg-muted/30" {...field} /></FormControl>
+                            <FormControl><Input placeholder="default" className="bg-surface" {...field} /></FormControl>
                           </FormItem>
                         )} />
                       </div>
-                      <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3 border border-border/50">
+                      <p className="text-xs text-muted-foreground bg-surface rounded-lg p-3 border">
                         Template rendering uses server-defined HTML/CSS. Title and description are passed as template variables.
                       </p>
                     </CardContent>
@@ -510,7 +505,7 @@ export default function PlaygroundPage() {
 
                 {/* Action Buttons (all types except 1) */}
                 {selectedType !== "1" && (
-                  <Card className="border-border/50 shadow-sm">
+                  <Card className="shadow-sm">
                     <CardContent className="p-6 space-y-5">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -525,15 +520,15 @@ export default function PlaygroundPage() {
                         )}
                       </div>
                       {buttonFields.length === 0 ? (
-                        <div className="text-center py-6 text-muted-foreground">
+                        <div className="rounded-lg border border-dashed py-6 text-center text-muted-foreground">
                           <p className="text-sm">No action buttons added</p>
                           <p className="text-xs mt-1">Click &quot;Add&quot; to attach buttons to your notification</p>
                         </div>
                       ) : (
                         <div className="space-y-4">
                           {buttonFields.map((field, index) => (
-                            <div key={field.id} className="relative p-4 rounded-xl border border-border/50 bg-muted/20 space-y-3">
-                              <button type="button" onClick={() => remove(index)} className="absolute top-3 right-3 p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                            <div key={field.id} className="relative p-4 rounded-lg border bg-surface space-y-3">
+                              <button type="button" aria-label={`Remove button ${index + 1}`} onClick={() => remove(index)} className="absolute top-3 right-3 p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                               <div className="grid grid-cols-2 gap-3 pr-8">
@@ -627,26 +622,26 @@ export default function PlaygroundPage() {
               <div className="lg:col-span-2 space-y-6">
                 <div className="lg:sticky lg:top-6 space-y-6">
                   {/* Send Card */}
-                  <Card className="border-border/50 shadow-sm overflow-hidden">
-                    <div className={`h-1.5 bg-gradient-to-r ${currentTypeInfo.color}`} />
+                  <Card className="shadow-sm overflow-hidden">
+                    <div className="h-0.5 bg-primary" />
                     <CardContent className="p-6 space-y-4">
                       <div className="flex items-center gap-3">
-                        <div className={`p-2 rounded-lg bg-gradient-to-br ${currentTypeInfo.color}`}>
-                          <currentTypeInfo.icon className="w-4 h-4 text-white" />
+                        <div className="p-2 rounded-lg bg-primary-soft text-primary">
+                          <currentTypeInfo.icon className="w-4 h-4" />
                         </div>
                         <div>
                           <p className="text-sm font-semibold">{currentTypeInfo.label}</p>
-                          <p className="text-xs text-muted-foreground">Ready to send</p>
+                          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="live-dot" /> Ready to send</p>
                         </div>
                       </div>
 
                       <Button
                         type="submit"
-                        className={`w-full h-11 gap-2 bg-gradient-to-r ${currentTypeInfo.color} hover:opacity-90 text-white shadow-lg`}
+                        className="w-full h-11 gap-2 shadow-sm"
                         disabled={sending}
                       >
                         {sending ? (
-                          <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
                         ) : (
                           <SendHorizontal className="w-4 h-4" />
                         )}
@@ -658,7 +653,7 @@ export default function PlaygroundPage() {
                           <RotateCcw className="w-3 h-3" /> Reset
                         </Button>
                         <Button type="button" variant="outline" size="sm" className="flex-1 text-xs gap-1.5" onClick={handleCopyPayload}>
-                          {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                          {copied ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
                           {copied ? "Copied!" : "Copy JSON"}
                         </Button>
                       </div>
@@ -666,12 +661,13 @@ export default function PlaygroundPage() {
                   </Card>
 
                   {/* Payload Preview */}
-                  <Card className="border-border/50 shadow-sm">
+                  <Card className="shadow-sm">
                     <CardContent className="p-0">
                       <button
                         type="button"
                         onClick={() => setShowPayload(!showPayload)}
-                        className="w-full flex items-center justify-between p-4 text-sm font-semibold text-foreground hover:bg-muted/30 transition-colors"
+                        aria-expanded={showPayload}
+                        className="w-full flex items-center justify-between p-4 text-sm font-semibold text-foreground hover:bg-muted/50 transition-colors"
                       >
                         <div className="flex items-center gap-2">
                           <Eye className="w-4 h-4 text-primary" />
@@ -680,8 +676,8 @@ export default function PlaygroundPage() {
                         {showPayload ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                       </button>
                       {showPayload && (
-                        <div className="border-t border-border/50">
-                          <pre className="p-4 text-xs font-mono overflow-auto max-h-[50vh] bg-[hsl(240,10%,4%)] text-[hsl(0,0%,80%)] rounded-b-xl leading-relaxed">
+                        <div className="border-t">
+                          <pre className="numeric p-4 text-xs font-mono overflow-auto max-h-[50vh] bg-surface text-foreground/90 rounded-b-xl leading-relaxed">
                             {JSON.stringify(buildPayload(form.getValues()), null, 2)}
                           </pre>
                         </div>
@@ -690,17 +686,22 @@ export default function PlaygroundPage() {
                   </Card>
 
                   {/* Type Info */}
-                  <div className="rounded-xl border border-border/50 bg-muted/30 p-4 space-y-3">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Endpoint</p>
-                    <code className="block text-xs font-mono text-foreground bg-background/80 px-3 py-2 rounded-lg border border-border/50 break-all">
-                      POST /api/v1/notifications/send
+                  <div className="panel bg-surface p-4 space-y-3">
+                    <p className="eyebrow">Endpoint</p>
+                    <code className="block text-xs font-mono text-foreground bg-card px-3 py-2 rounded-lg border break-all">
+                      POST /api/v1/notifications/demo-send
                     </code>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      This playground uses a public, rate-limited endpoint that only targets the demo project. In production your
+                      server calls <code className="font-mono text-foreground">/notifications/send</code> with your project&apos;s{" "}
+                      <code className="font-mono text-foreground">x-pinglet-secret</code> header.
+                    </p>
                     <div className="flex flex-wrap gap-2 pt-1">
-                      <Badge variant="outline" className="text-[10px]">Type: {selectedType}</Badge>
-                      {selectedType === "-1" && <Badge variant="outline" className="text-[10px]">Service Worker</Badge>}
-                      {selectedType === "2" && <Badge variant="outline" className="text-[10px]">Tag Dedup</Badge>}
-                      {selectedType === "1" && <Badge variant="outline" className="text-[10px]">Server Rendered</Badge>}
-                      <Badge variant="outline" className="text-[10px]">Max {maxButtons} Buttons</Badge>
+                      <Badge variant="outline" className="font-mono text-[10px] font-normal">Type: {selectedType}</Badge>
+                      {selectedType === "-1" && <Badge variant="outline" className="font-mono text-[10px] font-normal">Service Worker</Badge>}
+                      {selectedType === "2" && <Badge variant="outline" className="font-mono text-[10px] font-normal">Tag Dedup</Badge>}
+                      {selectedType === "1" && <Badge variant="outline" className="font-mono text-[10px] font-normal">Server Rendered</Badge>}
+                      <Badge variant="outline" className="font-mono text-[10px] font-normal">Max {maxButtons} Buttons</Badge>
                     </div>
                   </div>
                 </div>
@@ -710,24 +711,19 @@ export default function PlaygroundPage() {
         </Form>
 
         {/* ── Custom Events Guide ── */}
-        <div className="mt-16 pt-16 border-t border-border/40">
-          <div className="text-center mb-10">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-500 text-sm font-medium mb-4">
-              <Zap className="w-3.5 h-3.5" />
-              Custom Events
-            </div>
-            <h2 className="text-3xl font-bold tracking-tight text-foreground mb-3">Custom Event Button Action</h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto">
-              Trigger real DOM CustomEvents on the user&apos;s browser when they click a notification button.
-              Your frontend JS listens for the event and runs any logic — add to cart, open a modal, track conversions, and more.
-            </p>
-          </div>
+        <section className="mt-24 border-t pt-24" aria-labelledby="custom-events-heading">
+          <SectionHeading
+            id="custom-events-heading"
+            eyebrow="Custom events"
+            title="Custom Event Button Action"
+            description={<>Trigger real DOM CustomEvents on the user&apos;s browser when they click a notification button. Your frontend JS listens for the event and runs any logic — add to cart, open a modal, track conversions, and more.</>}
+          />
 
           {/* Flow Diagram */}
-          <Card className="border-border/50 shadow-sm mb-8">
+          <Card className="shadow-sm mb-8">
             <CardContent className="p-6">
               <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2"><Zap className="w-4 h-4 text-primary" /> How It Works</h3>
-              <div className="bg-muted/50 rounded-lg p-4 border border-border/50 text-xs font-mono leading-relaxed text-muted-foreground">
+              <div className="bg-surface rounded-lg p-4 border text-xs font-mono leading-relaxed text-muted-foreground">
                 <span className="text-foreground block mb-2">Flow:</span>
                 1. Backend sends notification with button → action: &quot;event&quot;<br />
                 2. SDK renders notification (type 0, 1, or 2 — all supported)<br />
@@ -743,10 +739,10 @@ export default function PlaygroundPage() {
             {/* Left: Schema + Actions + Send Example */}
             <div className="space-y-6">
               {/* Event Button Schema */}
-              <Card className="border-border/50 shadow-sm">
+              <Card className="shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2"><Code2 className="w-4 h-4 text-primary" /> Event Button Schema</h3>
-                  <div className="space-y-0 divide-y divide-border/40">
+                  <div className="space-y-0 divide-y">
                     {[
                       { name: "text", type: "string", req: true, desc: "Button label shown to the user" },
                       { name: "action", type: "\"event\"", req: true, desc: "Must be exactly \"event\"" },
@@ -756,8 +752,8 @@ export default function PlaygroundPage() {
                       <div key={i} className="py-3 first:pt-0">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <code className="text-xs font-mono font-medium text-foreground">{f.name}</code>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">{f.type}</span>
-                          {f.req && <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/10 text-red-500 font-medium">required</span>}
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-primary-soft text-primary font-medium">{f.type}</span>
+                          {f.req && <span className="text-[10px] px-1.5 py-0.5 rounded bg-destructive/10 text-destructive font-medium">required</span>}
                         </div>
                         <p className="text-xs text-muted-foreground">{f.desc}</p>
                       </div>
@@ -767,15 +763,15 @@ export default function PlaygroundPage() {
               </Card>
 
               {/* All Button Actions */}
-              <Card className="border-border/50 shadow-sm">
+              <Card className="shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2"><Layers className="w-4 h-4 text-primary" /> All Button Actions</h3>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
-                      <thead><tr className="border-b border-border/50 text-left text-muted-foreground"><th className="pb-2 pr-3 font-medium">Action</th><th className="pb-2 pr-3 font-medium">Required</th><th className="pb-2 font-medium">Behavior</th></tr></thead>
-                      <tbody className="divide-y divide-border/30">
-                        {[["redirect","src (URL)","Opens URL in new tab"],["link","src (URL)","Opens URL in same tab"],["alert","src (string)","Shows browser alert"],["reload","—","Reloads the page"],["close","—","Dismisses notification"],["event","event (string)","Fires CustomEvent on window"],["onClick","onClick (fn)","Evaluates inline function"]].map(([a,r,b],i)=>(
-                          <tr key={i}><td className="py-2 pr-3"><code className="text-xs font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary">{a}</code></td><td className="py-2 pr-3 text-muted-foreground">{r}</td><td className="py-2 text-foreground">{b}</td></tr>
+                      <thead><tr className="border-b text-left text-muted-foreground"><th className="pb-2 pr-3 font-medium">Action</th><th className="pb-2 pr-3 font-medium">Required</th><th className="pb-2 font-medium">Behavior</th></tr></thead>
+                      <tbody className="divide-y">
+                        {[["redirect","src (URL)","Opens URL in new tab"],["link","src (URL)","Opens URL in same tab"],["alert","src (string)","Shows browser alert"],["reload","—","Reloads the page"],["close","—","Dismisses notification"],["event","event (string)","Fires CustomEvent on window"]] .map(([a,r,b],i)=>(
+                          <tr key={i}><td className="py-2 pr-3"><code className="text-xs font-mono px-1.5 py-0.5 rounded bg-primary-soft text-primary">{a}</code></td><td className="py-2 pr-3 text-muted-foreground">{r}</td><td className="py-2 text-foreground">{b}</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -784,13 +780,15 @@ export default function PlaygroundPage() {
               </Card>
 
               {/* Send Example: Add to Cart */}
-              <Card className="border-border/50 shadow-sm">
+              <Card className="shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2"><SendHorizontal className="w-4 h-4 text-primary" /> Example: Send with Event Button</h3>
-                  <pre className="bg-[hsl(240,10%,6%)] text-[hsl(0,0%,85%)] p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed border border-border/30">
-                    <span className="text-muted-foreground/50 text-[10px] uppercase tracking-wider block mb-2">curl</span>
-{`curl -X POST https://your-api/api/v1/notifications/send \\
+                  <p className="mb-3 text-xs text-muted-foreground">
+                    <code className="font-mono text-foreground">x-pinglet-secret</code> is a server-side key from your project page. Never ship it in browser code.
+                  </p>
+                  <CodeBlock title="curl" lang="bash" code={`curl -X POST https://your-api/api/v1/notifications/send \\
   -H "Content-Type: application/json" \\
+  -H "x-pinglet-secret: YOUR_PROJECT_SECRET" \\
   -d '{
     "type": "2",
     "projectId": "your-project-id",
@@ -813,8 +811,7 @@ export default function PlaygroundPage() {
         { "text": "Maybe Later", "action": "close" }
       ]
     }
-  }'`}
-                  </pre>
+  }'`} />
                 </CardContent>
               </Card>
             </div>
@@ -822,7 +819,7 @@ export default function PlaygroundPage() {
             {/* Right: Listener + React + Examples + Notes */}
             <div className="space-y-6">
               {/* Frontend Listener */}
-              <Card className="border-border/50 shadow-sm">
+              <Card className="shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2"><Code2 className="w-4 h-4 text-primary" /> Step-by-Step Frontend Guide</h3>
                   <div className="space-y-4">
@@ -831,15 +828,12 @@ export default function PlaygroundPage() {
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-foreground mb-2">2. Add your event listener AFTER the SDK script</p>
-                      <pre className="bg-[hsl(240,10%,6%)] text-[hsl(0,0%,85%)] p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed border border-border/30">
-                        <span className="text-muted-foreground/50 text-[10px] uppercase tracking-wider block mb-2">html</span>
-{`<script>
+                      <CodeBlock title="html" lang="html" code={`<script>
   window.addEventListener("pinglet:addToCart", function (e) {
     console.log("Payload received:", e.detail);
     addItemToCart(e.detail.productId, e.detail.quantity);
   });
-</script>`}
-                      </pre>
+</script>`} />
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-foreground mb-2">3. Send notification with event button (API / curl / dashboard)</p>
@@ -852,26 +846,23 @@ export default function PlaygroundPage() {
               </Card>
 
               {/* React / SPA */}
-              <Card className="border-border/50 shadow-sm">
+              <Card className="shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2"><Code2 className="w-4 h-4 text-primary" /> React / SPA Usage</h3>
                   <p className="text-xs text-muted-foreground mb-3">Register in a lifecycle hook and clean up on unmount.</p>
-                  <pre className="bg-[hsl(240,10%,6%)] text-[hsl(0,0%,85%)] p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed border border-border/30">
-                    <span className="text-muted-foreground/50 text-[10px] uppercase tracking-wider block mb-2">tsx</span>
-{`useEffect(() => {
+                  <CodeBlock title="tsx" lang="tsx" code={`useEffect(() => {
   const handler = (e: CustomEvent) => {
     console.log("Event data:", e.detail);
     // Your logic here
   };
   window.addEventListener("pinglet:addToCart", handler);
   return () => window.removeEventListener("pinglet:addToCart", handler);
-}, []);`}
-                  </pre>
+}, []);`} />
                 </CardContent>
               </Card>
 
               {/* Real-World Use Cases */}
-              <Card className="border-border/50 shadow-sm">
+              <Card className="shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2"><Sparkles className="w-4 h-4 text-primary" /> Real-World Examples</h3>
                   <div className="space-y-3 text-xs">
@@ -884,10 +875,10 @@ export default function PlaygroundPage() {
                       { title: "Apply Coupon", event: "promo:applyCoupon", data: "{ code, discount, minOrder }" },
                       { title: "Theme Toggle", event: "theme:toggle", data: "{ theme: \"dark\" }" },
                     ].map((uc, i) => (
-                      <div key={i} className="p-3 rounded-lg bg-muted/30 border border-border/30">
+                      <div key={i} className="p-3 rounded-lg bg-surface border">
                         <p className="font-medium text-foreground mb-1">{uc.title}</p>
-                        <code className="block text-muted-foreground">event: &quot;{uc.event}&quot;</code>
-                        <code className="block text-muted-foreground">data: {uc.data}</code>
+                        <code className="block font-mono text-muted-foreground">event: &quot;{uc.event}&quot;</code>
+                        <code className="block font-mono text-muted-foreground">data: {uc.data}</code>
                       </div>
                     ))}
                   </div>
@@ -895,21 +886,21 @@ export default function PlaygroundPage() {
               </Card>
 
               {/* Important Notes */}
-              <Card className="border-amber-500/30 bg-amber-500/5 shadow-sm">
+              <Card className="border-warning/30 bg-warning/5 shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                    <span className="text-amber-500">&#9888;</span> Important Notes
+                    <span className="text-warning" aria-hidden="true">&#9888;</span> Important Notes
                   </h3>
                   <ul className="space-y-2 text-xs text-muted-foreground">
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>You <strong>must</strong> register your listener — the SDK only fires the event</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Works with Type 0 (toast), Type 1 (template), and Type 2 (glassmorphism)</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Notification auto-dismisses after the event is dispatched</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Max 3 buttons per notification — any combo of actions allowed</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Don&apos;t put sensitive data (passwords, tokens) in payload</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Use namespaced names like &quot;app:action&quot; to avoid collisions</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span><code className="px-1 py-0.5 rounded bg-muted text-foreground">data</code> accepts any JSON type: object, array, string, number</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Backend validates: action = &quot;event&quot;, event = string, data = optional</li>
-                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>In DevTools Console, test manually: <code className="text-primary">window.dispatchEvent(new CustomEvent(&quot;your:event&quot;, {'{'} detail: {'{'} test: true {'}'} {'}'}))</code></li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>You <strong>must</strong> register your listener — the SDK only fires the event</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>Works with Type 0 (toast), Type 1 (template), and Type 2 (glassmorphism)</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>Notification auto-dismisses after the event is dispatched</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>Max 3 buttons per notification — any combo of actions allowed</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>Don&apos;t put sensitive data (passwords, tokens) in payload</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>Use namespaced names like &quot;app:action&quot; to avoid collisions</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span><code className="px-1 py-0.5 rounded bg-muted text-foreground">data</code> accepts any JSON type: object, array, string, number</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>Backend validates: action = &quot;event&quot;, event = string, data = optional</li>
+                    <li className="flex gap-2"><span className="text-warning shrink-0" aria-hidden="true">•</span>In DevTools Console, test manually: <code className="text-primary">window.dispatchEvent(new CustomEvent(&quot;your:event&quot;, {'{'} detail: {'{'} test: true {'}'} {'}'}))</code></li>
                   </ul>
                 </CardContent>
               </Card>
@@ -918,39 +909,35 @@ export default function PlaygroundPage() {
 
           {/* Valid / Invalid Quick Ref */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
-            <Card className="border-emerald-500/30 shadow-sm">
+            <Card className="border-success/30 shadow-sm">
               <CardContent className="p-6">
-                <h3 className="text-sm font-semibold text-emerald-500 mb-3">&#10003; Valid Payloads</h3>
-                <pre className="bg-[hsl(240,10%,6%)] text-[hsl(0,0%,85%)] p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed border border-border/30">
-{`// Minimal — just event name
+                <h3 className="text-sm font-semibold text-foreground mb-3">&#10003; Valid Payloads</h3>
+                <CodeBlock lang="json" code={`// Minimal — just event name
 { "text": "Click Me", "action": "event", "event": "app:clicked" }
 
 // With object data
 { "text": "Buy", "action": "event", "event": "shop:buy", "data": { "id": 1 } }
 
 // With array data
-{ "text": "Select", "action": "event", "event": "bulk:select", "data": [1, 2, 3] }`}
-                </pre>
+{ "text": "Select", "action": "event", "event": "bulk:select", "data": [1, 2, 3] }`} />
               </CardContent>
             </Card>
-            <Card className="border-red-500/30 shadow-sm">
+            <Card className="border-destructive/30 shadow-sm">
               <CardContent className="p-6">
-                <h3 className="text-sm font-semibold text-red-500 mb-3">&#10007; Invalid (Rejected by Backend)</h3>
-                <pre className="bg-[hsl(240,10%,6%)] text-[hsl(0,0%,85%)] p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed border border-border/30">
-{`// Missing "event" field
+                <h3 className="text-sm font-semibold text-foreground mb-3">&#10007; Invalid (Rejected by Backend)</h3>
+                <CodeBlock lang="json" code={`// Missing "event" field
 { "text": "Click", "action": "event" }
 
 // "event" is not a string
 { "text": "Click", "action": "event", "event": 123 }
 
 // Wrong action type
-{ "text": "Click", "action": "customEvent", "event": "x" }`}
-                </pre>
+{ "text": "Click", "action": "customEvent", "event": "x" }`} />
               </CardContent>
             </Card>
           </div>
-        </div>
-      </div>
-    </div>
+        </section>
+      </Container>
+    </main>
   )
 }

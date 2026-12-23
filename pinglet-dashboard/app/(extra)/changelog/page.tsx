@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
-import { Badge } from "@/components/ui/badge"
 import { createPageMetadata } from "@/lib/seo"
+import { PageHero } from "@/components/marketing/page-hero"
+import { Container } from "@/components/marketing/layout-primitives"
 
 export const metadata: Metadata = createPageMetadata({
   title: "Changelog",
@@ -245,49 +246,62 @@ const changelog = [
   },
 ]
 
+function slug(version: string) {
+  return version.replace(/\./g, "-")
+}
+
 export default function ChangelogPage() {
   return (
-    <div className="min-h-screen">
-      <div className="border-b border-border/40 bg-gradient-to-b from-primary/5 to-transparent">
-        <div className="mx-auto max-w-6xl px-6 py-16 md:py-20 text-center">
-          <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-3">Changelog</h1>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            What&apos;s new in Pinglet. All the latest updates and improvements.
-          </p>
-        </div>
-      </div>
+    <main id="main" className="flex-1">
+      <PageHero
+        eyebrow="Changelog"
+        title="What's new in Pinglet"
+        description="All the latest updates and improvements to the SDK, dashboard and API."
+        meta={`Latest: ${changelog[0].version} · ${changelog[0].date}`}
+      />
 
-      <div className="mx-auto max-w-3xl px-6 py-16">
-        <div className="space-y-14">
+      <Container className="py-16 md:py-24">
+        <ol className="relative space-y-16 md:space-y-20">
           {changelog.map((release) => (
-            <div key={release.version} className="relative pl-8 border-l-2 border-border/50">
-              <div className="absolute -left-2 top-0 w-4 h-4 rounded-full bg-primary border-4 border-background" />
-              <div className="flex items-center gap-3 mb-4">
-                <h2 className="text-xl font-bold text-foreground">{release.version}</h2>
-                <span className="text-sm text-muted-foreground">{release.date}</span>
-                {release.tag && (
-                  <Badge variant="secondary" className="text-xs">{release.tag}</Badge>
-                )}
+            <li
+              key={release.version}
+              id={slug(release.version)}
+              className="grid scroll-mt-24 gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-12"
+            >
+              <div className="md:sticky md:top-24 md:self-start">
+                <div className="flex items-center gap-3 md:flex-col md:items-start md:gap-2">
+                  <a href={`#${slug(release.version)}`} className="font-mono text-lg font-semibold tracking-tight hover:text-primary">
+                    {release.version}
+                  </a>
+                  <time className="text-sm text-muted-foreground">{release.date}</time>
+                  {release.tag && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                      <span className="live-dot" aria-hidden="true" />
+                      {release.tag}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="space-y-4">
-                {release.sections.map((section, si) => (
-                  <div key={si}>
-                    <h3 className="text-sm font-semibold text-foreground mb-2">{section.title}</h3>
-                    <ul className="space-y-1.5">
+
+              <div className="panel divide-y">
+                {release.sections.map((section) => (
+                  <section key={section.title} className="p-6">
+                    <h2 className="eyebrow mb-4 text-foreground">{section.title}</h2>
+                    <ul className="space-y-2.5">
                       {section.changes.map((change, i) => (
-                        <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                          <span className="text-primary mt-1.5 shrink-0">•</span>
-                          {change}
+                        <li key={i} className="flex gap-3 text-sm leading-relaxed text-muted-foreground">
+                          <span aria-hidden="true" className="mt-[0.6rem] h-px w-2.5 shrink-0 bg-primary" />
+                          <span>{change}</span>
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </section>
                 ))}
               </div>
-            </div>
+            </li>
           ))}
-        </div>
-      </div>
-    </div>
+        </ol>
+      </Container>
+    </main>
   )
 }

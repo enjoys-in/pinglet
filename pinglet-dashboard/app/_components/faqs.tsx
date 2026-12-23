@@ -1,46 +1,33 @@
-"use client"
-
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion"
-import { SectionHeader } from "./shared/section-header"
-import { FadeIn } from "./shared/fade-in"
+import Link from "next/link"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import { Container, Section, SectionHeading } from "@/components/marketing/layout-primitives"
 import { faqs } from "./_data/faqs"
 
 export default function FAQSection() {
   return (
-    <section id="faq" className="relative w-full bg-muted/30 py-24 md:py-32 overflow-hidden">
-      <div className="mx-auto max-w-6xl px-6">
-        <FadeIn>
-          <SectionHeader
-            badge="FAQ"
-            title="Frequently asked questions"
-            description="Everything you need to know. Can't find what you're looking for? Reach out to our support team."
-          />
-        </FadeIn>
+    <Section id="faq" divided aria-labelledby="faq-title">
+      <Container className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
+        <SectionHeading
+          id="faq-title"
+          eyebrow="FAQ"
+          title="Frequently asked questions"
+          description="Everything you need to know. Can't find what you're looking for? Reach out to our support team."
+          className="mb-0 md:mb-0"
+        >
+          <Link href="/contact" className="mt-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+            Contact support
+          </Link>
+        </SectionHeading>
 
-        <FadeIn delay={0.1} className="mx-auto max-w-2xl">
-          <Accordion type="single" collapsible className="w-full">
-            {faqs.map((faq, i) => (
-              <AccordionItem
-                key={i}
-                value={`item-${i}`}
-                className="border-b border-border/30"
-              >
-                <AccordionTrigger className="py-5 text-left text-[15px] font-medium hover:no-underline">
-                  {faq.question}
-                </AccordionTrigger>
-                <AccordionContent className="pb-5 text-sm leading-relaxed text-muted-foreground">
-                  {faq.answer}
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </FadeIn>
-      </div>
-    </section>
+        <Accordion type="single" collapsible className="w-full border-t">
+          {faqs.map((faq, i) => (
+            <AccordionItem key={faq.question} value={`item-${i}`}>
+              <AccordionTrigger className="py-5 text-left text-[15px] font-medium hover:no-underline">{faq.question}</AccordionTrigger>
+              <AccordionContent className="max-w-[62ch] pb-5 text-sm leading-relaxed text-muted-foreground">{faq.answer}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </Container>
+    </Section>
   )
 }

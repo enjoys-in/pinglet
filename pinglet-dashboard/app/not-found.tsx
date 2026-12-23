@@ -1,53 +1,66 @@
-"use client"
-
 import Link from "next/link"
+import { ArrowRight, BookOpen, Home, LifeBuoy } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Home, ArrowLeft, Sparkles } from "lucide-react"
+import { BrandMark } from "@/components/marketing/brand-mark"
+import { BackButton } from "@/components/marketing/back-button"
+
+const suggestions = [
+  { href: "/docs", label: "Documentation", desc: "SDK setup, payloads and API reference", icon: BookOpen },
+  { href: "/demo", label: "Live demo", desc: "Send a test notification in your browser", icon: ArrowRight },
+  { href: "/contact", label: "Contact support", desc: "Tell us what you were looking for", icon: LifeBuoy },
+]
 
 export default function NotFound() {
-    return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 bg-background">
-            {/* Subtle grid background */}
-            <div className="fixed inset-0 bg-[linear-gradient(to_right,hsl(var(--border)/0.3)_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--border)/0.3)_1px,transparent_1px)] bg-[size:4rem_4rem] pointer-events-none" />
-            <div className="fixed inset-0 bg-gradient-to-b from-transparent via-transparent to-background pointer-events-none" />
+  return (
+    <div className="relative isolate flex min-h-[100dvh] flex-col">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,hsl(var(--border)/0.6)_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--border)/0.6)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_60%_55%_at_50%_40%,#000_10%,transparent_75%)]"
+      />
+      <header className="mx-auto flex h-14 w-full max-w-6xl items-center px-6">
+        <BrandMark />
+      </header>
 
-            <div className="relative flex flex-col items-center text-center max-w-lg">
-                {/* Brand icon */}
-                <div className="w-12 h-12 rounded-2xl gradient-primary flex items-center justify-center shadow-lg shadow-primary/20 mb-8">
-                    <Sparkles className="w-6 h-6 text-white" />
-                </div>
+      <main id="main" className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-6 py-16">
+        <p className="inline-flex w-fit items-center gap-2 rounded-md border bg-card px-2.5 py-1 font-mono text-xs text-muted-foreground shadow-xs">
+          <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
+          404 · route not found
+        </p>
+        <h1 className="mt-6 text-balance font-display text-5xl font-semibold tracking-[-0.035em] sm:text-6xl">
+          This signal didn&apos;t land.
+        </h1>
+        <p className="mt-4 max-w-[52ch] text-muted-foreground">
+          The page you&apos;re looking for doesn&apos;t exist or has been moved to a different URL.
+        </p>
 
-                {/* 404 */}
-                <h1 className="text-[120px] md:text-[160px] font-extrabold leading-none tracking-tighter gradient-text select-none">
-                    404
-                </h1>
-
-                {/* Message */}
-                <p className="text-xl font-semibold text-foreground mt-2">
-                    Page not found
-                </p>
-                <p className="text-sm text-muted-foreground mt-2 max-w-sm">
-                    The page you&apos;re looking for doesn&apos;t exist or has been moved to a different URL.
-                </p>
-
-                {/* Actions */}
-                <div className="flex gap-3 mt-8">
-                    <Button
-                        variant="outline"
-                        onClick={() => window.history.back()}
-                        className="gap-2"
-                    >
-                        <ArrowLeft className="w-4 h-4" />
-                        Go Back
-                    </Button>
-                    <Link href="/">
-                        <Button className="gap-2">
-                            <Home className="w-4 h-4" />
-                            Home
-                        </Button>
-                    </Link>
-                </div>
-            </div>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Button asChild className="rounded-lg">
+            <Link href="/">
+              <Home />
+              Back to home
+            </Link>
+          </Button>
+          <BackButton />
         </div>
-    )
+
+        <nav aria-label="Helpful links" className="mt-12">
+          <p className="eyebrow mb-3">Try one of these</p>
+          <ul className="panel divide-y">
+            {suggestions.map((s) => (
+              <li key={s.href}>
+                <Link href={s.href} className="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface">
+                  <s.icon className="size-4 text-muted-foreground" aria-hidden="true" />
+                  <span className="flex-1">
+                    <span className="block text-sm font-medium">{s.label}</span>
+                    <span className="block text-xs text-muted-foreground">{s.desc}</span>
+                  </span>
+                  <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </main>
+    </div>
+  )
 }

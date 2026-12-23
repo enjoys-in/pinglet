@@ -1,63 +1,74 @@
-"use client"
-
 import { Star } from "lucide-react"
-import { SectionHeader } from "./shared/section-header"
-import { FadeIn, StaggerContainer, StaggerItem } from "./shared/fade-in"
-import { testimonials } from "./_data/testimonials"
+import { Container, Section, SectionHeading } from "@/components/marketing/layout-primitives"
+import { Reveal } from "@/components/marketing/reveal"
+import { cn } from "@/lib/utils"
+import { testimonials, type Testimonial } from "./_data/testimonials"
 
-const avatarGradients = [
-  "from-purple-500 to-violet-600",
-  "from-blue-500 to-cyan-500",
-  "from-pink-500 to-rose-500",
-  "from-emerald-500 to-teal-500",
-  "from-amber-500 to-orange-500",
-  "from-indigo-500 to-purple-500",
-]
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
+}
+
+export function Rating({ value }: { value: number }) {
+  return (
+    <div className="flex gap-0.5" role="img" aria-label={`Rated ${value} out of 5`}>
+      {Array.from({ length: 5 }).map((_, i) => (
+        <Star
+          key={i}
+          aria-hidden="true"
+          className={cn("size-3.5", i < value ? "fill-warning text-warning" : "fill-muted text-muted")}
+        />
+      ))}
+    </div>
+  )
+}
+
+export function TestimonialCard({ t, large }: { t: Testimonial; large?: boolean }) {
+  return (
+    <figure className={cn("panel flex h-full flex-col p-6", large && "md:p-8")}>
+      <Rating value={t.rating} />
+      <blockquote className={cn("mt-4 flex-1 text-pretty text-foreground/90", large ? "font-display text-xl leading-snug tracking-tight md:text-2xl" : "text-sm leading-relaxed")}>
+        &ldquo;{t.quote}&rdquo;
+      </blockquote>
+      <figcaption className="mt-6 flex items-center gap-3 border-t pt-4">
+        <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full border bg-surface font-mono text-[11px] font-medium text-muted-foreground">
+          {initials(t.author)}
+        </span>
+        <span>
+          <span className="block text-sm font-medium leading-tight">{t.author}</span>
+          <span className="block text-xs text-muted-foreground">{t.role}</span>
+        </span>
+      </figcaption>
+    </figure>
+  )
+}
 
 export default function TestimonialsSection() {
+  const [featured, ...rest] = testimonials
   return (
-    <section id="testimonials" className="relative w-full bg-muted/30 py-24 md:py-32 overflow-hidden">
-      {/* Background orbs */}
-      <div className="orb orb-blue -z-10 left-[5%] top-[20%] h-[350px] w-[350px] opacity-40" />
-      <div className="orb orb-pink -z-10 right-[10%] bottom-[15%] h-[300px] w-[300px] opacity-40" />
-
-      <div className="mx-auto max-w-6xl px-6">
-        <FadeIn>
-          <SectionHeader
-            badge="Early Feedback"
-            title="What our early users are saying"
-            description="Real feedback from developers and founders building with Pinglet."
-          />
-        </FadeIn>
-
-        {/* Masonry-like staggered grid */}
-        <StaggerContainer className="columns-1 gap-4 space-y-4 sm:columns-2 lg:columns-3">
-          {testimonials.map((t, i) => (
-            <StaggerItem key={t.author} className="break-inside-avoid">
-              <div className="rounded-2xl border border-border/40 bg-card/70 backdrop-blur-sm p-6 transition-all duration-300 hover:border-border/70 glow-card">
-                {/* Star ratings */}
-                <div className="mb-3 flex gap-0.5">
-                  {Array.from({ length: t.rating }).map((_, j) => (
-                    <Star key={j} className="size-3.5 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <p className="text-sm leading-relaxed text-foreground/80">
-                  &ldquo;{t.quote}&rdquo;
-                </p>
-                <div className="mt-5 flex items-center gap-3">
-                  <div className={`flex size-9 items-center justify-center rounded-full bg-gradient-to-br ${avatarGradients[i % avatarGradients.length]} text-xs font-bold text-white shadow-sm`}>
-                    {t.author.charAt(0)}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium leading-tight">{t.author}</p>
-                    <p className="text-xs text-muted-foreground">{t.role}</p>
-                  </div>
-                </div>
-              </div>
-            </StaggerItem>
+    <Section id="testimonials" divided tone="surface" aria-labelledby="testimonials-title">
+      <Container>
+        <SectionHeading
+          id="testimonials-title"
+          eyebrow="Early feedback"
+          title="What our early users are saying"
+          description="Real feedback from developers and founders building with Pinglet."
+        />
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <Reveal className="md:col-span-2 lg:row-span-2">
+            <TestimonialCard t={featured} large />
+          </Reveal>
+          {rest.map((t, i) => (
+            <Reveal key={t.author} delay={i * 0.05}>
+              <TestimonialCard t={t} />
+            </Reveal>
           ))}
-        </StaggerContainer>
-      </div>
-    </section>
+        </div>
+      </Container>
+    </Section>
   )
 }

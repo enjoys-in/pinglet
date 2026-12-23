@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
-import { CheckCircle, AlertCircle, Clock } from "lucide-react"
 import { createPageMetadata } from "@/lib/seo"
+import { PageHero } from "@/components/marketing/page-hero"
+import { Container, Section } from "@/components/marketing/layout-primitives"
+import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = createPageMetadata({
   title: "System Status",
@@ -10,7 +12,9 @@ export const metadata: Metadata = createPageMetadata({
   keywords: ["Pinglet status", "uptime", "SSE status", "push service status"],
 })
 
-const services = [
+type Status = "operational" | "degraded" | "outage"
+
+const services: { name: string; status: Status; uptime: string }[] = [
   { name: "API", status: "operational", uptime: "99.99%" },
   { name: "SSE Real-time", status: "operational", uptime: "99.98%" },
   { name: "Dashboard", status: "operational", uptime: "99.99%" },
@@ -19,41 +23,58 @@ const services = [
   { name: "Webhook Delivery", status: "operational", uptime: "99.95%" },
 ]
 
-const statusIcon = (status: string) => {
-  if (status === "operational") return <CheckCircle className="w-4 h-4 text-emerald-500" />
-  if (status === "degraded") return <Clock className="w-4 h-4 text-amber-500" />
-  return <AlertCircle className="w-4 h-4 text-red-500" />
+const STATUS_STYLE: Record<Status, { label: string; text: string; dot: string }> = {
+  operational: { label: "Operational", text: "text-foreground/80", dot: "bg-success" },
+  degraded: { label: "Degraded", text: "text-foreground", dot: "bg-warning" },
+  outage: { label: "Outage", text: "text-foreground", dot: "bg-destructive" },
 }
 
 export default function StatusPage() {
+  const allOk = services.every((s) => s.status === "operational")
   return (
-    <div className="min-h-screen">
-      <div className="border-b border-border/40 bg-gradient-to-b from-emerald-500/5 to-transparent">
-        <div className="mx-auto max-w-6xl px-6 py-16 md:py-20 text-center">
-          <div className="inline-flex items-center gap-2 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-4 py-2 rounded-full text-sm font-medium mb-6">
-            <CheckCircle className="w-4 h-4" /> All Systems Operational
-          </div>
-          <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-3">System Status</h1>
-          <p className="text-lg text-muted-foreground">Current status of Pinglet services.</p>
-        </div>
-      </div>
+    <main id="main" className="flex-1">
+      <PageHero
+        eyebrow="Status"
+        title="System Status"
+        description="Current status of Pinglet services."
+        actions={
+          <span
+            className={cn(
+              "inline-flex items-center gap-2.5 rounded-lg border px-4 py-2 text-sm font-medium",
+              allOk ? "border-success/30 bg-success/10 text-foreground" : "border-warning/30 bg-warning/10 text-foreground",
+            )}
+          >
+            {allOk ? <span className="live-dot" aria-hidden="true" /> : <span className="size-2 rounded-full bg-warning" aria-hidden="true" />}
+            {allOk ? "All systems operational" : "Some systems are degraded"}
+          </span>
+        }
+      />
 
-      <div className="mx-auto max-w-3xl px-6 py-16">
-        <div className="rounded-xl border border-border/50 bg-card/80 divide-y divide-border/40">
-          {services.map((service) => (
-            <div key={service.name} className="flex items-center justify-between px-6 py-4">
-              <div className="flex items-center gap-3">
-                {statusIcon(service.status)}
-                <span className="text-sm font-medium text-foreground">{service.name}</span>
-              </div>
-              <div className="flex items-center gap-4">
-                <span className="text-xs text-muted-foreground">{service.uptime} uptime</span>
-                <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full capitalize">{service.status}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+      <Section aria-label="Services">
+        <Container className="max-w-3xl">
+          <ul className="panel divide-y">
+            {services.map((service) => {
+              const style = STATUS_STYLE[service.status]
+              return (
+                <li key={service.name} className="flex items-center justify-between gap-4 px-5 py-4">
+                  <div className="flex items-center gap-3">
+                    {service.status === "operational" ? (
+                      <span className="live-dot" aria-hidden="true" />
+                    ) : (
+                      <span className={cn("size-2 rounded-full", style.dot)} aria-hidden="true" />
+                    )}
+                    <span className="text-sm font-medium">{service.name}</span>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <span className="numeric hidden font-mono text-xs text-muted-foreground sm:inline">{service.uptime} uptime</span>
+                    <span className={cn("text-xs font-medium", style.text)}>{style.label}</span>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </Container>
+      </Section>
+    </main>
   )
 }

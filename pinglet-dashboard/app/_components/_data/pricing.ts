@@ -69,3 +69,51 @@ export const pricingPlans: PricingPlan[] = [
     cta: "Contact Us",
   },
 ]
+
+/** Percentage saved per month when billed annually, e.g. "$7" vs "$5" -> 29. */
+export function annualSavings(plan: PricingPlan) {
+  const m = Number(plan.monthlyPrice.replace(/[^0-9.]/g, ""))
+  const a = Number(plan.annualPrice.replace(/[^0-9.]/g, ""))
+  if (!m || !a || a >= m) return 0
+  return Math.round((1 - a / m) * 100)
+}
+
+export const maxAnnualSavings = Math.max(...pricingPlans.map(annualSavings))
+
+/**
+ * Plan comparison, derived from the feature lists above.
+ * `true` = included, `false` = not included, string = included with this limit.
+ */
+export const comparisonPlans = ["Free", "Starter", "Growth", "Scale"] as const
+
+export interface ComparisonRow {
+  label: string
+  values: [string | boolean, string | boolean, string | boolean, string | boolean]
+}
+
+export const comparisonGroups: { title: string; rows: ComparisonRow[] }[] = [
+  {
+    title: "Usage",
+    rows: [
+      { label: "Notifications / month", values: ["10K", "50K", "500K", "Unlimited"] },
+      { label: "Widgets", values: ["5", "50", "250 custom", "Unlimited custom"] },
+    ],
+  },
+  {
+    title: "Channels & building",
+    rows: [
+      { label: "REST API access", values: [true, true, true, "Advanced"] },
+      { label: "Browser notifications", values: [false, false, true, true] },
+      { label: "Custom HTML", values: [false, false, "Editor", "Templates"] },
+      { label: "Webhook integration", values: [false, false, true, true] },
+      { label: "White-label option", values: [false, false, false, true] },
+    ],
+  },
+  {
+    title: "Insights & support",
+    rows: [
+      { label: "Analytics", values: ["Basic", "Basic", "Advanced & insights", "Custom reports"] },
+      { label: "Support", values: ["Email", "Email", "Priority email", "Dedicated Slack"] },
+    ],
+  },
+]

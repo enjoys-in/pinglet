@@ -1,78 +1,94 @@
 "use client"
 
-import { SectionHeader } from "./shared/section-header"
-import { FadeIn } from "./shared/fade-in"
+import { useId, useState } from "react"
+import Link from "next/link"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { Container, Section, SectionHeading } from "@/components/marketing/layout-primitives"
+import { CodeBlock } from "@/components/marketing/code-block"
+import { cn } from "@/lib/utils"
 import { steps } from "./_data/how-it-works"
 
-const stepColors = [
-  { bg: "bg-gradient-to-br from-purple-500 to-violet-600", ring: "ring-purple-500/20" },
-  { bg: "bg-gradient-to-br from-blue-500 to-cyan-500", ring: "ring-blue-500/20" },
-  { bg: "bg-gradient-to-br from-pink-500 to-rose-500", ring: "ring-pink-500/20" },
-]
-
 export default function HowItWorksSection() {
+  const [active, setActive] = useState(0)
+  const reduce = useReducedMotion()
+  const baseId = useId()
+  const current = steps[active]
+
   return (
-    <section id="how-it-works" className="relative w-full py-24 md:py-32">
-      <div className="mx-auto max-w-6xl px-6">
-        <FadeIn>
-          <SectionHeader
-            badge="How It Works"
-            title="Up and running in minutes"
-            description="Three simple steps to start engaging your users with targeted push notifications."
-          />
-        </FadeIn>
+    <Section id="how-it-works" divided tone="surface" aria-labelledby="how-title">
+      <Container>
+        <SectionHeading
+          id="how-title"
+          eyebrow="How it works"
+          title="Up and running in minutes"
+          description="Three simple steps to start engaging your users with targeted push notifications."
+        />
 
-        {/* Vertical timeline */}
-        <div className="relative mx-auto max-w-2xl">
-          {/* Gradient vertical line */}
-          <div className="absolute bottom-0 left-5 top-0 w-px bg-gradient-to-b from-purple-500/50 via-blue-500/50 to-pink-500/50 md:left-1/2 md:-translate-x-px" />
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
+          <div role="tablist" aria-label="Setup steps" aria-orientation="vertical" className="flex flex-col">
+            {steps.map((s, i) => {
+              const selected = i === active
+              return (
+                <button
+                  key={s.step}
+                  id={`${baseId}-tab-${i}`}
+                  role="tab"
+                  type="button"
+                  aria-selected={selected}
+                  aria-controls={`${baseId}-panel`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => setActive(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+                      e.preventDefault()
+                      const next = (i + 1) % steps.length
+                      setActive(next)
+                      document.getElementById(`${baseId}-tab-${next}`)?.focus()
+                    }
+                    if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+                      e.preventDefault()
+                      const prev = (i - 1 + steps.length) % steps.length
+                      setActive(prev)
+                      document.getElementById(`${baseId}-tab-${prev}`)?.focus()
+                    }
+                  }}
+                  className={cn(
+                    "group relative flex gap-5 border-l-2 py-6 pl-6 pr-2 text-left transition-colors",
+                    selected ? "border-primary" : "border-border hover:border-muted-foreground/40",
+                  )}
+                >
+                  <span className={cn("numeric pt-0.5 font-mono text-sm", selected ? "text-primary" : "text-muted-foreground")}>{s.step}</span>
+                  <span>
+                    <span className={cn("block text-lg font-semibold", !selected && "text-foreground/80")}>{s.title}</span>
+                    <span className="mt-1.5 block max-w-[48ch] text-sm leading-relaxed text-muted-foreground">{s.description}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
 
-          <div className="space-y-12">
-            {steps.map((step, i) => (
-              <FadeIn key={step.step} delay={i * 0.1}>
-                <div className="relative flex items-start gap-6 md:gap-12">
-                  {/* Left text (desktop) / hidden on mobile */}
-                  <div className="hidden flex-1 text-right md:block">
-                    {i % 2 === 0 ? (
-                      <>
-                        <h3 className="text-lg font-semibold">{step.title}</h3>
-                        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.description}</p>
-                      </>
-                    ) : (
-                      <div />
-                    )}
-                  </div>
-
-                  {/* Colorful gradient dot */}
-                  <div className={`relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full ${stepColors[i % stepColors.length].bg} text-sm font-bold text-white shadow-lg ring-4 ${stepColors[i % stepColors.length].ring} md:mx-0`}>
-                    {step.step}
-                  </div>
-
-                  {/* Right text (desktop) / all text on mobile */}
-                  <div className="flex-1">
-                    {/* Desktop: only show for odd index */}
-                    <div className="hidden md:block">
-                      {i % 2 !== 0 ? (
-                        <>
-                          <h3 className="text-lg font-semibold">{step.title}</h3>
-                          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.description}</p>
-                        </>
-                      ) : (
-                        <div />
-                      )}
-                    </div>
-                    {/* Mobile: always show */}
-                    <div className="md:hidden">
-                      <h3 className="text-lg font-semibold">{step.title}</h3>
-                      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{step.description}</p>
-                    </div>
-                  </div>
-                </div>
-              </FadeIn>
-            ))}
+          <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-tab-${active}`} className="min-w-0 lg:pt-6">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={current.step}
+                initial={reduce ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduce ? undefined : { opacity: 0, y: -8 }}
+                transition={{ duration: 0.25, ease: "easeOut" }}
+              >
+                <CodeBlock code={current.code} title={current.file} lang={current.lang} className="bg-card shadow-md" />
+              </motion.div>
+            </AnimatePresence>
+            <p className="mt-4 font-mono text-xs text-muted-foreground">
+              Step {current.step} of {String(steps.length).padStart(2, "0")}. See the{" "}
+              <Link href="/docs" className="text-primary underline-offset-4 hover:underline">
+                docs
+              </Link>{" "}
+              for every option.
+            </p>
           </div>
         </div>
-      </div>
-    </section>
+      </Container>
+    </Section>
   )
 }
