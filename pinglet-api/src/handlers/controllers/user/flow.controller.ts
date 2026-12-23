@@ -187,8 +187,13 @@ class FlowController {
 		try {
 			const userId = req.user?.id as number;
 			const { id } = req.params;
-			const limit = Math.min(Number(req.query.limit) || 50, 100);
-			const offset = Number(req.query.offset) || 0;
+			// flow ids are uuids — reject anything else before it reaches Postgres.
+			if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) {
+				res.status(404).json({ message: "Flow not found", result: null, success: false }).end();
+				return;
+			}
+			const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 50, 1), 100);
+			const offset = Math.max(Math.trunc(Number(req.query.offset)) || 0, 0);
 
 			const executions = await flowService.getExecutions(id, userId, limit, offset);
 			if (executions === null) {

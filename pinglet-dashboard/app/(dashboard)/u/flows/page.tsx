@@ -25,8 +25,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Plus, Search, GitBranch, Play, Pause, MoreHorizontal,
-  Eye, Edit, Trash2, Download, Zap, Copy, Loader2, Bell,
+  Eye, Edit, Trash2, Download, Zap, Copy, Loader2, Bell, History,
 } from "lucide-react"
+import Link from "next/link"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -42,6 +43,7 @@ import { db } from "@/lib/db"
 import type { AllProjectsResponse } from "@/lib/interfaces/project.interface"
 import { buildFlowEditorUrl, normalizeFlow, normalizeFlows, type FlowStats } from "../_lib/flows"
 import { getCachedProjects, refreshProjectsCache } from "../_lib/cache"
+import { FlowRunsTable } from "./_components/flow-runs"
 
 function formatDate(val: string | undefined, style: 'short' | 'full' = 'short'): string {
   if (!val) return "—"
@@ -412,6 +414,9 @@ export default function FlowsPage() {
                             <DropdownMenuItem onClick={() => router.push(buildFlowEditorUrl(flow.id, flow.projectId))}>
                               <Edit className="mr-2 h-4 w-4" /> Edit
                             </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => router.push(`/u/flows/${flow.id}/runs`)}>
+                              <History className="mr-2 h-4 w-4" /> Run history
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => toggleStatus(flow)}>
                               {flow.status === "active" ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
                               {flow.status === "active" ? "Pause" : "Activate"}
@@ -492,7 +497,7 @@ export default function FlowsPage() {
 
       {/* ─── View Detail Dialog ─── */}
       <Dialog open={!!viewTarget} onOpenChange={() => setViewTarget(null)}>
-        <DialogContent className="sm:max-w-lg max-h-[80vh] overflow-auto">
+        <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-auto">
           <DialogHeader>
             <DialogTitle>{viewTarget?.name}</DialogTitle>
             <DialogDescription>{viewTarget?.description || "No description"}</DialogDescription>
@@ -510,6 +515,17 @@ export default function FlowsPage() {
                   { label: "Flow ID", value: viewTarget.id, mono: true },
                 ]}
               />
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="eyebrow">Recent runs</p>
+                  <Button asChild variant="link" size="sm" className="h-auto p-0 text-xs">
+                    <Link href={`/u/flows/${viewTarget.id}/runs`}>Full history</Link>
+                  </Button>
+                </div>
+                <div className="rounded-lg border">
+                  <FlowRunsTable flowId={viewTarget.id} flow={viewTarget} pageSize={5} compact />
+                </div>
+              </div>
               <div>
                 <p className="eyebrow mb-1.5">Flow payload</p>
                 <JsonEditor

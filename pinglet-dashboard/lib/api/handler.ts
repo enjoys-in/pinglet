@@ -400,4 +400,11 @@ export class API {
     static cancelScheduledNotification(jobId: string) {
         return instance.delete<ApiResponse<{ id: string } | null>>(`/api/v1/scheduled-notifications/${encodeURIComponent(jobId)}`)
     }
+    /** Paginated execution history of a flow (newest first). */
+    static getFlowRuns(id: string, limit: number = 25, offset: number = 0) {
+        return instance.get<ApiResponse<import("../interfaces/flow-execution.interface").FlowExecution[]>>(
+            '/api/v1/flows/' + encodeURIComponent(id) + '/logs',
+            { params: { limit, offset } },
+        )
+    }
 }
