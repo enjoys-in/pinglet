@@ -407,4 +407,11 @@ export class API {
             { params: { limit, offset } },
         )
     }
+    /** Owner-scoped, paginated subscribers (never includes push keys). */
+    static getSubscribers(params: { projectId?: string; limit?: number; offset?: number } = {}) {
+        const { projectId, limit = 25, offset = 0 } = params
+        return instance.get<ApiResponse<import("../interfaces/subscriber.interface").SubscriberListResponse>>('/api/v1/get-my-subscriptions', {
+            params: { limit, offset, ...(projectId ? { projectId } : {}) },
+        })
+    }
 }

@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   Settings,
   UserMinus,
+  Users,
   Video,
   WalletCards,
   Webhook,
@@ -45,6 +46,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "Engage",
     items: [
       { title: "Notifications", url: "/u/notifications", icon: Bell, keywords: ["send", "push", "campaign"] },
+      { title: "Subscribers", url: "/u/subscribers", icon: Users, keywords: ["audience", "push", "devices", "subscriptions"] },
       { title: "Inbox", url: "/u/inbox", icon: Inbox, keywords: ["messages", "history"] },
       { title: "Flows", url: "/u/flows", icon: GitBranch, keywords: ["automation", "workflow", "journey"] },
       { title: "Templates", url: "/u/templates", icon: WalletCards, keywords: ["design", "html"] },
