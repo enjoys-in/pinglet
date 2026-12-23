@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import {
 	WebhookEvent,
 	WebhookType,
@@ -14,6 +15,7 @@ import { AppEvents } from "@/utils/services/Events";
 import { NotificationLifecycleEvent } from "@/utils/services/kafka/topics";
 import { dispatchFlows } from "@/utils/services/flow-engine";
 import { Logging } from "@/logs";
+import { Cache } from "@/utils/services/redis/cacheService";
 import { QueueService } from ".";
 import { QUEUE_JOBS } from "./name";
 const triggerWebhookQueue = QueueService.createQueue("TRIGGER_WEBHOOK");
@@ -32,6 +34,14 @@ const LIFECYCLE_TO_WEBHOOK: Partial<Record<NotificationLifecycleEvent, WebhookEv
 	[NotificationLifecycleEvent.DISMISSED]: WebhookEvent.NOTIFICATION_DISMISSED,
 };
 
+// ─── Client info captured by the public SDK endpoints (/log/event, /log/track) ───
+export interface LifecycleClientInfo {
+	ip?: string;
+	user_agent?: string;
+	referrer?: string;
+	origin?: string;
+}
+
 // ─── Payload shape for the unified lifecycle event ───
 export interface LifecycleEventPayload {
 	event: NotificationLifecycleEvent | string;
@@ -40,12 +50,53 @@ export interface LifecycleEventPayload {
 	type?: string;           // notification type: "0" | "1" | "-1"
 	notificationId?: string;
 	data?: Record<string, any>;
+	/** Who reported the event (SDK-reported events only) — stored in notification_logs.metadata */
+	client?: LifecycleClientInfo;
+	/** Extra analytics metadata (e.g. success/failure counts) — stored in notification_logs.metadata */
+	metadata?: Record<string, any>;
+}
+
+/** Fields of the SDK payload worth keeping in notification_logs.metadata (bounded, no blobs). */
+function pickLogMetadata(payload: LifecycleEventPayload): Record<string, any> | undefined {
+	const d = payload.data || {};
+	const fromData: Record<string, any> = {};
+	for (const key of ["reason", "action", "action_event", "source", "notificationTag", "url"]) {
+		const v = d[key];
+		if (v !== undefined && v !== null && (typeof v !== "string" || v.length <= 2048)) fromData[key] = v;
+	}
+	const meta: Record<string, any> = {
+		...fromData,
+		...(payload.metadata || {}),
+		...(payload.client ? { client: payload.client } : {}),
+	};
+	return Object.keys(meta).length > 0 ? meta : undefined;
+}
+
+// ─── Push subscriber list cache (read by the SEND_BROWSER_NOTIFICATION worker) ───
+/** Short TTL: subscribe/unsubscribe should take effect quickly even without explicit invalidation. */
+export const PUSH_SUBSCRIBERS_CACHE_TTL_SECONDS = 60;
+export const pushSubscribersCacheKey = (projectId: string) => `${projectId}-notification`;
+
+/**
+ * Drop the cached subscriber list (+ VAPID keys) for a project.
+ * Call after subscribe / unsubscribe / subscription deletion.
+ */
+export async function invalidatePushSubscribersCache(projectId: string | string[]): Promise<void> {
+	const ids = (Array.isArray(projectId) ? projectId : [projectId]).filter(Boolean);
+	if (ids.length === 0) return;
+	try {
+		await Cache.cache.del(ids.map(pushSubscribersCacheKey));
+	} catch (err: any) {
+		Logging.dev(`[invalidatePushSubscribersCache] failed: ${err?.message || err}`, "error");
+	}
 }
 
 // ─── Fire-and-forget cache invalidation for hot-path notification lookups ───
 AppEvents.on("invalidateNtfyCache", (payload: { projectId?: string; projectIds?: string[] }) => {
 	Logging.dev(`[Event:invalidateNtfyCache] projectId=${payload.projectId || ""} projectIds=${payload.projectIds?.join(",") || ""}`);
 	const ids = payload.projectIds || (payload.projectId ? [payload.projectId] : []);
+	// Project changes (e.g. VAPID keys / website) also invalidate the push subscriber cache
+	invalidatePushSubscribersCache(ids);
 	const keys = ids.flatMap((pid) => CacheInvalidation.ntfyProject(pid));
 	if (keys.length > 0) invalidateCache(keys).catch((err) => {
 		Logging.dev(`[Event:invalidateNtfyCache] cache invalidation failed: ${err?.message || err}`, "error");
@@ -77,6 +128,9 @@ AppEvents.on("trackActivity", (payload: {
 	page_title?: string;
 	referrer?: string;
 	visitor_id?: string;
+	user_agent?: string;
+	/** Raw client IP — only its hash is persisted (same scheme as /track/activity). */
+	ip?: string;
 	metadata?: Record<string, any>;
 }) => {
 	Logging.dev(`[Event:trackActivity] project=${payload.project_id} event=${payload.event_type} visitor=${payload.visitor_id || "anonymous"}`);
@@ -88,6 +142,8 @@ AppEvents.on("trackActivity", (payload: {
 		page_title: payload.page_title,
 		referrer: payload.referrer,
 		metadata: payload.metadata,
+		...(payload.user_agent ? { user_agent: payload.user_agent.slice(0, 1024) } : {}),
+		...(payload.ip ? { ip_hash: createHash("sha256").update(payload.ip).digest("hex").slice(0, 16) } : {}),
 	}).catch((err) => {
 		Logging.dev(`[Event:trackActivity] DB upsert failed: ${err?.message || err}`, "error");
 	});
@@ -110,9 +166,12 @@ AppEvents.on("notificationLifecycle", async (payload: LifecycleEventPayload) => 
 		type: payload.type || "0",
 		event: payload.event,
 		notification_id: payload.notificationId,
+		metadata: pickLogMetadata(payload),
 	}, {
 		removeOnComplete: true,
-		jobId: `${payload.projectId}-${ts}-${payload.event}`,
+		// Must be unique: BullMQ silently drops a job whose id already exists, so
+		// two events of the same kind in the same millisecond used to collapse into one.
+		jobId: `${payload.projectId}-${ts}-${payload.event}-${randomUUID()}`,
 	}).catch((err) => {
 		Logging.dev(`[Event:notificationLifecycle] Kafka queue add failed: ${err?.message || err}`, "error");
 	});
@@ -159,7 +218,7 @@ AppEvents.on("notificationLifecycle", async (payload: LifecycleEventPayload) => 
 				},
 				{
 					removeOnComplete: true,
-					jobId: `${wh.id}-${payload.projectId}-${webhookEvent}-${ts}`,
+					jobId: `${wh.id}-${payload.projectId}-${webhookEvent}-${ts}-${randomUUID()}`,
 					attempts: 3,
 					backoff: { type: "exponential", delay: 5000 },
 				},

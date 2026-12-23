@@ -5,6 +5,32 @@
  */
 
 import { showPopup } from "./popup.js";
+import { getScriptConfig } from "./utils.js";
+
+/**
+ * Resolve which service worker script to register.
+ * - `data-sw-path="/pinglet-sw.js"` on the SDK script → a same-origin worker the
+ *   site hosts itself, containing one line:
+ *     importScripts("<endpoint>/sw.js");
+ * - otherwise `<endpoint>/sw.js` (only works when the page shares the API origin;
+ *   browsers refuse to register cross-origin service workers).
+ * @param {string} endpoint
+ * @returns {string}
+ */
+function _resolveSwUrl(endpoint) {
+	const { swPath } = getScriptConfig();
+	if (swPath) return swPath;
+	const swUrl = `${endpoint}/sw.js`;
+	try {
+		if (new URL(swUrl, location.href).origin !== location.origin) {
+			console.warn(
+				"[Pinglet] Registering a cross-origin service worker is not allowed by browsers. " +
+					'Host a same-origin worker containing importScripts("' + swUrl + '") and set data-sw-path on the SDK script.',
+			);
+		}
+	} catch (_) {}
+	return swUrl;
+}
 
 /**
  * Revoke (unsubscribe) the current push subscription.
@@ -58,7 +84,7 @@ export async function revokePushSubscription(url, projectId) {
 export async function subscribeUser(endpoint, projectId, publicVapidKey) {
 	try {
 		const registration = await navigator.serviceWorker.register(
-			`${endpoint}/sw.js`,
+			_resolveSwUrl(endpoint),
 		);
 
 		const existingSubscription = await registration.pushManager.getSubscription();
@@ -89,14 +115,14 @@ export async function subscribeUser(endpoint, projectId, publicVapidKey) {
 					[
 						{
 							text: "See Demo",
-							onClick: `()=>{
+							onClick: () => {
 								new Notification("Pinglet", {
 									body: "This is a demo notification",
-									icon: "https://pinglet.enjoys.in/favicon.ico"
+									icon: "https://pinglet.enjoys.in/favicon.ico",
 								}).onclick = () => {
-									window.open("https://pinglet.enjoys.in", "_blank");
-								}
-							}`,
+									window.open("https://pinglet.enjoys.in", "_blank", "noopener");
+								};
+							},
 						},
 					],
 					"🎉",

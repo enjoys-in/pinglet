@@ -87,23 +87,79 @@ export function isDarkMode(mode = "auto") {
 	return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
+const ALLOWED_BRANDING_TAGS = new Set(["A", "B", "STRONG", "EM", "I", "SPAN", "BR", "SMALL"]);
+
+/**
+ * Sanitize a small HTML snippet (e.g. branding text). Keeps plain text and a
+ * handful of inline tags; links keep only a safe http(s) href and are forced
+ * to open in a new tab with rel="noopener noreferrer". Everything else
+ * (scripts, handlers, styles, iframes, …) is dropped.
+ * @param {string} html
+ * @returns {DocumentFragment}
+ */
+export function sanitizeHtml(html) {
+	const out = document.createDocumentFragment();
+	if (!html) return out;
+	const tpl = document.createElement("template");
+	tpl.innerHTML = String(html); // template content is inert (no scripts run, no images load)
+
+	const walk = (src, dest) => {
+		for (const node of Array.from(src.childNodes)) {
+			if (node.nodeType === Node.TEXT_NODE) {
+				dest.appendChild(document.createTextNode(node.textContent || ""));
+			} else if (node.nodeType === Node.ELEMENT_NODE) {
+				const tag = /** @type {Element} */ (node).tagName;
+				if (!ALLOWED_BRANDING_TAGS.has(tag)) {
+					// Unknown element: keep its text, drop the element itself
+					if (tag !== "SCRIPT" && tag !== "STYLE") walk(node, dest);
+					continue;
+				}
+				const el = document.createElement(tag.toLowerCase());
+				if (tag === "A") {
+					const href = safeUrl(/** @type {Element} */ (node).getAttribute("href") || "");
+					if (href) el.setAttribute("href", href);
+					el.setAttribute("target", "_blank");
+					el.setAttribute("rel", "noopener noreferrer");
+				}
+				const cls = /** @type {Element} */ (node).getAttribute("class");
+				if (cls) el.setAttribute("class", cls);
+				walk(node, el);
+				dest.appendChild(el);
+			}
+		}
+	};
+	walk(tpl.content, out);
+	return out;
+}
+
+let _scriptConfigCache = null;
+
 /**
  * Read the SDK script element's data attributes.
- * Finds the <script> tag containing "pinglet-sse" in its src.
- * @returns {{ endpoint: string, configuredDomain: string, projectId: string, pingletId: string, checksum: string, testimonials: string, templatesIds: string }}
+ * Prefers the <script> tag whose src contains "pinglet-sse"; falls back to any
+ * script carrying both data-endpoint and data-project-id (self-hosted / renamed
+ * bundles), then document.currentScript. The result is cached, so later callers
+ * (events.js, async code) get the same values even after currentScript is gone.
+ * @returns {{ endpoint: string, configuredDomain: string, projectId: string, pingletId: string, checksum: string, testimonials: boolean, templatesIds: string, swPath: string }}
  */
 export function getScriptConfig() {
-	const scriptEl = Array.from(document.scripts).find(
-		(s) => s.src.includes("pinglet-sse") && s.dataset.endpoint,
-	);
+	if (_scriptConfigCache && _scriptConfigCache.endpoint) return _scriptConfigCache;
+	const scripts = Array.from(document.scripts);
+	const scriptEl =
+		scripts.find((s) => s.src.includes("pinglet-sse") && s.dataset.endpoint) ||
+		scripts.find((s) => s.dataset.endpoint && s.dataset.projectId);
 	const el = scriptEl || document.currentScript;
-	return {
-		endpoint: el?.dataset.endpoint || "",
+	_scriptConfigCache = {
+		endpoint: (el?.dataset.endpoint || "").replace(/\/+$/, ""),
 		configuredDomain: el?.dataset.configuredDomain || "",
 		projectId: el?.dataset.projectId || "",
 		pingletId: el?.dataset.pingletId || "",
 		checksum: el?.dataset.checksum || "",
 		testimonials: el?.dataset.testimonials === "true",
 		templatesIds: el?.dataset.templates || "",
+		// Optional same-origin service worker path (e.g. "/pinglet-sw.js") that
+		// does importScripts("<endpoint>/sw.js"). Empty → register <endpoint>/sw.js.
+		swPath: el?.dataset.swPath || "",
 	};
+	return _scriptConfigCache;
 }

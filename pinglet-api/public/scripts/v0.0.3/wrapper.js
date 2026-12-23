@@ -110,7 +110,7 @@ export function createWrapper(dynamicElements = [], customConfig = {}) {
 	closeBtn.addEventListener("click", (e) => {
 		e.stopPropagation();
 		stopCloseTimer();
-		prepareEventBody("closed", wrapper);
+		prepareEventBody("dismissed", wrapper);
 		removeWrapper(wrapper, finalConfig.side);
 	});
 	wrapper.appendChild(closeBtn);
@@ -133,7 +133,7 @@ export function createWrapper(dynamicElements = [], customConfig = {}) {
 	function startCloseTimer() {
 		closeTimeout = setTimeout(() => {
 			if (containerLeft.contains(wrapper) || containerRight.contains(wrapper)) {
-				prepareEventBody("dropped", wrapper, "user doesn't interact");
+				prepareEventBody("closed", wrapper, "auto-dismiss");
 			}
 			removeWrapper(wrapper, finalConfig.side);
 		}, finalConfig.autoCloseDelay);

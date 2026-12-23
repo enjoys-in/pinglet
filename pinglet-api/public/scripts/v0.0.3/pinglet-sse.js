@@ -21,10 +21,11 @@ import {
 	playSound,
 } from "./toast.js";
 import { showHtmlNotification } from "./html-notification.js";
-import { injectFont, getScriptConfig } from "./utils.js";
+import { injectFont, getScriptConfig, safeUrl } from "./utils.js";
 import { initActivity } from "./activity.js";
 import { initSessionRecording } from "./session.js";
-import "./sw.js";
+// NOTE: sw.js is a service-worker script (served by GET <endpoint>/sw.js) and
+// must never be bundled into the page.
 import "./events.js";
 
 // ─── Read script data attributes ───
@@ -38,6 +39,30 @@ const {
 	testimonials,
 	templatesIds,
 } = getScriptConfig();
+
+// ─── Helpers ───
+
+/** Header domain label: explicit website string, hidden when false, else page host. */
+function _domainLabel(cfg) {
+	if (typeof cfg.website === "string" && cfg.website.trim()) return cfg.website.trim();
+	if (cfg.website === false) return "";
+	return window.location.hostname;
+}
+
+/** Button actions that navigate / act on the page (handled by popup.handleButtonAction). */
+const NAV_ACTIONS = new Set(["redirect", "open", "link", "reload", "alert"]);
+
+/**
+ * onAction handler for in-page notification buttons. "event" and "close" are
+ * handled by html-notification itself; navigation actions are delegated here.
+ */
+function _onButtonAction(action, _data, btn) {
+	if (!btn || !NAV_ACTIONS.has(action)) return;
+	if (action === "reload" || action === "alert") return handleButtonAction(btn);
+	const src = safeUrl(btn.src || btn.url || "");
+	if (!src) return;
+	handleButtonAction({ ...btn, src });
+}
 
 // ─── Bootstrap ───
 
@@ -135,7 +160,7 @@ const {
 			// ─── Load templates ───
 
 			let allTemplates = {};
-			if (!templatesIds) {
+			if (templatesIds) {
 				allTemplates = await loadAllTemplates(
 					endpoint,
 					projectId,
@@ -186,14 +211,53 @@ const {
 
 			// ─── SSE Connection ───
 
-			const socket = new EventSource(
-				`${endpoint}/sse?projectId=${projectId}&pingletId=${pingletId}`,
-				{ withCredentials: false },
-			);
+			const sseUrl = `${endpoint}/sse?projectId=${encodeURIComponent(projectId)}&pingletId=${encodeURIComponent(pingletId)}`;
+			let socket = null;
+			let retryAttempt = 0;
+			let retryTimer = null;
+			const MAX_RETRY_DELAY = 60000;
 
-			socket.onmessage = (e) => {
+			const connect = () => {
+				retryTimer = null;
+				const es = new EventSource(sseUrl, { withCredentials: false });
+				socket = es;
+				es.onopen = () => {
+					retryAttempt = 0;
+				};
+				es.onmessage = handleMessage;
+				es.onerror = () => {
+					if (es !== socket) return; // stale connection
+					// CONNECTING → the browser retries by itself. CLOSED → it gave up
+					// (HTTP error / bad content-type), so reconnect with capped backoff.
+					if (es.readyState !== EventSource.CLOSED) {
+						console.warn("[Pinglet] SSE connection error. Browser is reconnecting...");
+						return;
+					}
+					if (retryTimer) return;
+					const base = Math.min(MAX_RETRY_DELAY, 1000 * 2 ** retryAttempt);
+					const delay = Math.round(base / 2 + Math.random() * (base / 2));
+					retryAttempt = Math.min(retryAttempt + 1, 16);
+					console.warn(`[Pinglet] SSE connection closed. Reconnecting in ${delay}ms...`);
+					retryTimer = setTimeout(connect, delay);
+				};
+			};
+
+			this.disconnect = () => {
+				if (retryTimer) clearTimeout(retryTimer);
+				retryTimer = null;
+				socket?.close();
+			};
+
+			/** @param {MessageEvent} e */
+			function handleMessage(e) {
 				/** @type {NotificationData} */
-				const parsed = JSON.parse(e.data);
+				let parsed;
+				try {
+					parsed = JSON.parse(e.data);
+				} catch (_) {
+					return; // heartbeat / non-JSON frame
+				}
+				if (!parsed || typeof parsed !== "object") return;
 				const notifData = parsed.data;
 
 				// Per-notification overrides — merged on top of global config without mutating it
@@ -247,7 +311,7 @@ const {
 							position: cfg.position || "top-right",
 							duration: cfg.auto_dismiss === false ? 0 : (cfg.duration || 6000),
 							requireInteraction: cfg.auto_dismiss === false,
-							domain: cfg.website || window.location.hostname,
+							domain: _domainLabel(cfg),
 							theme: cfg.theme?.mode || "auto",
 							branding: cfg.branding || { show: true, html: 'Notifications by <a href="https://pinglet.enjoys.in" target="_blank" rel="noopener noreferrer">Pinglet</a>' },
 							maxVisible: cfg.maxVisible || 3,
@@ -271,11 +335,6 @@ const {
 
 					if (cfg.sound?.play) playSound();
 
-					const brandingHtml = cfg.branding?.show
-						? (cfg.branding?.html || "Notifications by Pinglet")
-						: "";
-					const brandingText = brandingHtml.replace(/<[^>]*>/g, "").trim();
-
 					showHtmlNotification({
 						title: body.title || "",
 						body: body.description || "",
@@ -291,19 +350,18 @@ const {
 						position: cfg.position || "top-right",
 						duration: cfg.auto_dismiss === false ? 0 : (cfg.duration || 6000),
 						requireInteraction: cfg.auto_dismiss === false,
-						domain: brandingText || cfg.website || window.location.hostname,
+						domain: _domainLabel(cfg),
 						theme,
 						branding: cfg.branding || { show: true, html: 'Notifications by <a href="https://pinglet.enjoys.in" target="_blank" rel="noopener noreferrer">Pinglet</a>' },
 						maxVisible: cfg.maxVisible || 3,
 						notification_id: `${projectId}-${Date.now()}`,
 						notification_type: parsed?.type || "0",
+						onAction: _onButtonAction,
 					});
 				}
-			};
+			}
 
-			socket.onerror = () => {
-				console.warn("[Pinglet] SSE connection error. Reconnecting...");
-			};
+			connect();
 		},
 	};
 
