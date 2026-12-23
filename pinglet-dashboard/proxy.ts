@@ -17,7 +17,9 @@ export async function proxy(request: NextRequest) {
 
     // Case 2: Not logged in and accessing a protected page — redirect to login
     if (!access_token && isProtectedPath) {
-        return NextResponse.redirect(new URL('/auth/login', request.url));
+        const loginUrl = new URL('/auth/login', request.url);
+        loginUrl.searchParams.set('next', pathname + request.nextUrl.search);
+        return NextResponse.redirect(loginUrl);
     }
     if (access_token && isProtectedPath) {
         

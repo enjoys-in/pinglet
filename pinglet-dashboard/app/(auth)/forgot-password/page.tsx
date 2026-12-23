@@ -8,9 +8,10 @@ import * as z from "zod"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react"
+import { Mail, ArrowLeft, CheckCircle2, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { API } from "@/lib/api/handler"
+import { AuthHeading, AuthIcon, AuthNote } from "../auth/_components/auth-shell"
 
 const forgotPasswordSchema = z.object({
     email: z.string().email("Please enter a valid email address"),
@@ -58,61 +59,64 @@ export default function ForgotPasswordPage() {
 
     if (isSubmitted) {
         return (
-            <div className="rounded-2xl border border-border/50 bg-card p-8 text-center">
-                <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-green-500/10">
-                    <CheckCircle2 className="size-7 text-green-500" />
-                </div>
-                <h1 className="text-2xl font-bold tracking-tight">Check your email</h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                    We&apos;ve sent a password reset link to
-                </p>
-                <p className="mt-1 text-sm font-medium">{submittedEmail}</p>
+            <div role="status">
+                <AuthHeading
+                    icon={
+                        <AuthIcon tone="success">
+                            <CheckCircle2 />
+                        </AuthIcon>
+                    }
+                    title="Check your email"
+                    subtitle={
+                        <>
+                            We&apos;ve sent a password reset link to{" "}
+                            <span className="font-medium text-foreground">{submittedEmail}</span>
+                        </>
+                    }
+                />
 
-                <div className="mt-6 rounded-xl bg-muted/50 p-4">
-                    <p className="text-sm text-muted-foreground">
-                        Click the link in the email to reset your password. If you don&apos;t see it, check your spam folder.
-                    </p>
-                </div>
+                <AuthNote>
+                    Click the link in the email to reset your password. If you don&apos;t see it, check your spam folder.
+                </AuthNote>
 
-                <div className="mt-6 space-y-3">
-                    <Link href="/auth/login" className="block">
-                        <Button variant="outline" className="w-full rounded-xl">
-                            <ArrowLeft className="mr-2 h-4 w-4" />
-                            Back to login
-                        </Button>
+                <Button asChild variant="outline" className="mt-6 h-10 w-full rounded-lg">
+                    <Link href="/auth/login">
+                        <ArrowLeft />
+                        Back to login
                     </Link>
+                </Button>
 
-                    <p className="text-sm text-muted-foreground">
-                        Didn&apos;t receive the email?{" "}
-                        <button
-                            className="font-medium text-primary hover:underline"
-                            onClick={() => {
-                                setIsSubmitted(false)
-                                form.reset()
-                            }}
-                        >
-                            Try again
-                        </button>
-                    </p>
-                </div>
+                <p className="mt-6 text-sm text-muted-foreground">
+                    Didn&apos;t receive the email?{" "}
+                    <button
+                        type="button"
+                        className="font-medium text-primary underline-offset-4 hover:underline"
+                        onClick={() => {
+                            setIsSubmitted(false)
+                            form.reset()
+                        }}
+                    >
+                        Try again
+                    </button>
+                </p>
             </div>
         )
     }
 
     return (
-        <div className="rounded-2xl border border-border/50 bg-card p-8">
-            <div className="mb-8 text-center">
-                <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10">
-                    <Mail className="size-5 text-primary" />
-                </div>
-                <h1 className="text-2xl font-bold tracking-tight">Forgot password?</h1>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                    Enter your email and we&apos;ll send you a reset link
-                </p>
-            </div>
+        <div>
+            <AuthHeading
+                icon={
+                    <AuthIcon>
+                        <Mail />
+                    </AuthIcon>
+                }
+                title="Forgot password?"
+                subtitle="Enter your email and we'll send you a reset link."
+            />
 
             <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
                     <FormField
                         control={form.control}
                         name="email"
@@ -121,10 +125,12 @@ export default function ForgotPasswordPage() {
                                 <FormLabel className="text-sm font-medium">Email</FormLabel>
                                 <FormControl>
                                     <div className="relative">
-                                        <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                        <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                                         <Input
+                                            type="email"
+                                            autoComplete="email"
                                             placeholder="you@example.com"
-                                            className="rounded-xl pl-10"
+                                            className="h-10 rounded-lg pl-10"
                                             {...field}
                                             disabled={isLoading}
                                         />
@@ -135,22 +141,20 @@ export default function ForgotPasswordPage() {
                         )}
                     />
 
-                    <Button
-                        type="submit"
-                        className="w-full rounded-xl font-medium shadow-sm shadow-primary/20"
-                        disabled={isLoading}
-                    >
+                    <Button type="submit" className="h-10 w-full rounded-lg font-medium" disabled={isLoading}>
+                        {isLoading && <Loader2 className="animate-spin" />}
                         {isLoading ? "Sending..." : "Send reset link"}
                     </Button>
                 </form>
             </Form>
 
-            <div className="mt-6 text-center">
-                <Link href="/auth/login" className="inline-flex items-center text-sm text-primary hover:underline">
-                    <ArrowLeft className="mr-1.5 size-3.5" />
-                    Back to login
-                </Link>
-            </div>
+            <Link
+                href="/auth/login"
+                className="mt-8 inline-flex items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+                <ArrowLeft className="mr-1.5 size-3.5" aria-hidden="true" />
+                Back to login
+            </Link>
         </div>
     )
 }

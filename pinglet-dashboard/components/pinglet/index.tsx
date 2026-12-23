@@ -14,13 +14,19 @@ const PingletWidget = () => {
             : __config.NOTIFICATIONS_API_URL ||
             "http://pinglet.enjoys.in/api/v1/notifications";
 
+    // Was hard-coded "localhost" even in production; use the dashboard's own host.
+    let configuredDomain = "localhost"
+    try {
+        configuredDomain = new globalThis.URL(__config.APP.APP_URL).hostname
+    } catch { }
+
     return (
         <Script
             type="module"
             crossOrigin="anonymous"
             src={__config.CDN_URL}
             data-endpoint={URL}
-            data-configured-domain="localhost"
+            data-configured-domain={configuredDomain}
             data-project-id={PID}
             // data-testimonials="false"
             data-templates="1"

@@ -3,6 +3,8 @@ export const apiPaths = {
     users: "/api/v1/users",
     login: "/api/v1/auth/login",
     logout: "/api/v1/auth/logout",
+    projects: "/api/v1/projects",
+    widget: "/api/v1/widget",
 } as const;
 
 

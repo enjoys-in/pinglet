@@ -2,11 +2,12 @@ import type { Metadata } from "next"
 
 /**
  * Canonical public origin for metadataBase, canonical/OG URLs, robots, sitemap,
- * and JSON-LD. Kept independent of NEXT_PUBLIC_APP_ENV (used for API routing)
+ * and JSON-LD. Kept independent of APP_ENV (used for API routing)
  * so production/Docker builds never emit localhost URLs to search or social bots.
  */
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://pinglet.enjoys.in"
+  // Dynamic lookup: read from the runtime environment, never inlined at build.
+  process.env["SITE_URL"] || process.env["NEXT_PUBLIC_SITE_URL"] || "https://pinglet.enjoys.in"
 ).replace(/\/+$/, "")
 
 export const SITE_NAME = "Pinglet"

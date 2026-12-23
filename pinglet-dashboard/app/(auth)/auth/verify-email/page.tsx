@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
 import { useToast } from "@/hooks/use-toast"
 import { Mail } from "lucide-react"
+import { AuthHeading, AuthIcon } from "../_components/auth-shell"
 
 const otpSchema = z.object({
   otp: z.string().length(6, "OTP must be exactly 6 digits").regex(/^\d+$/, "OTP must contain only numbers"),
@@ -49,29 +50,31 @@ export default function VerifyEmailPage() {
   }
 
   return (
-    <div className="rounded-2xl border border-border/50 bg-card p-8">
-      <div className="mb-8 text-center">
-        <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10">
-          <Mail className="size-5 text-primary" />
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight">Verify Your Email</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          We&apos;ve sent a 6-digit verification code to your email
-        </p>
-      </div>
+    <div>
+      <AuthHeading
+        icon={
+          <AuthIcon>
+            <Mail />
+          </AuthIcon>
+        }
+        title="Verify your email"
+        subtitle="We've sent a 6-digit verification code to your email."
+      />
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
           <FormField
             control={form.control}
             name="otp"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-sm font-medium">Verification Code</FormLabel>
+                <FormLabel className="text-sm font-medium">Verification code</FormLabel>
                 <FormControl>
                   <Input
                     placeholder="000000"
-                    className="rounded-xl text-center text-lg tracking-[0.5em] font-mono"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    className="numeric h-12 rounded-lg text-center font-mono text-xl tracking-[0.6em]"
                     maxLength={6}
                     {...field}
                   />
@@ -81,23 +84,18 @@ export default function VerifyEmailPage() {
             )}
           />
 
-          <Button
-            type="submit"
-            className="w-full rounded-xl font-medium shadow-sm shadow-primary/20"
-          >
-            Verify Email
+          <Button type="submit" className="h-10 w-full rounded-lg font-medium">
+            Verify email
           </Button>
         </form>
       </Form>
 
-      <div className="mt-4 text-center">
-        <button
-          onClick={resendOtp}
-          className="text-sm text-primary hover:underline"
-        >
+      <p className="mt-8 text-sm text-muted-foreground">
+        Didn&apos;t get a code?{" "}
+        <button type="button" onClick={resendOtp} className="font-medium text-primary underline-offset-4 hover:underline">
           Resend verification code
         </button>
-      </div>
+      </p>
     </div>
   )
 }
