@@ -28,6 +28,7 @@ import {
 import { PageHeader } from "@/components/dashboard/page-header"
 import { EmptyState } from "@/components/dashboard/empty-state"
 import { TableSkeleton } from "@/components/dashboard/skeletons"
+import type { SessionRecordingRow } from "@/lib/interfaces/session-recording.interface"
 
 interface Project {
   id: number
@@ -37,7 +38,7 @@ interface Project {
 
 export function SessionsClient({ projects }: { projects: Project[] }) {
   const [selectedProject, setSelectedProject] = useState<string>("")
-  const [recordings, setRecordings] = useState<any[]>([])
+  const [recordings, setRecordings] = useState<SessionRecordingRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [offset, setOffset] = useState(0)
@@ -120,7 +121,7 @@ export function SessionsClient({ projects }: { projects: Project[] }) {
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
             <div>
               <h2 className="text-[15px] font-semibold tracking-tight">Recordings</h2>
-              <p className="text-[13px] text-muted-foreground">Newest first</p>
+              <p className="text-[13px] text-muted-foreground">One row per visitor session, newest first</p>
             </div>
             <span className="numeric text-xs text-muted-foreground">{total.toLocaleString()} total</span>
           </div>
@@ -133,17 +134,18 @@ export function SessionsClient({ projects }: { projects: Project[] }) {
                     <TableHead>Page URL</TableHead>
                     <TableHead className="text-right">Duration</TableHead>
                     <TableHead className="text-right">Events</TableHead>
-                    <TableHead>Created</TableHead>
+                    <TableHead className="hidden text-right lg:table-cell">Chunks</TableHead>
+                    <TableHead>Started</TableHead>
                     <TableHead className="w-[120px] text-right">
                       <span className="sr-only">Actions</span>
                     </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recordings.map((rec: any) => (
+                  {recordings.map((rec) => (
                     <TableRow key={rec.id}>
                       <TableCell className="font-mono text-xs">{rec.visitor_id?.slice(0, 12)}…</TableCell>
-                      <TableCell className="max-w-[240px] truncate font-mono text-xs text-muted-foreground" title={rec.page_url}>
+                      <TableCell className="max-w-[240px] truncate font-mono text-xs text-muted-foreground" title={rec.page_url ?? undefined}>
                         {rec.page_url}
                       </TableCell>
                       <TableCell className="numeric text-right text-[13px]">
@@ -151,6 +153,9 @@ export function SessionsClient({ projects }: { projects: Project[] }) {
                       </TableCell>
                       <TableCell className="text-right">
                         <Badge variant="muted" className="numeric">{rec.event_count ?? "—"}</Badge>
+                      </TableCell>
+                      <TableCell className="numeric hidden text-right text-[13px] text-muted-foreground lg:table-cell">
+                        {rec.session_id ? rec.chunk_count : "—"}
                       </TableCell>
                       <TableCell className="numeric whitespace-nowrap text-xs text-muted-foreground">
                         {rec.created_at ? new Date(rec.created_at).toLocaleString() : "—"}

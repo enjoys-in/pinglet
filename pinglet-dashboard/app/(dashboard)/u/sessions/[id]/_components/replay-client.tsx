@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ArrowLeft, Clock, Globe, Calendar, Video, MousePointerClick } from "lucide-react"
+import { AlertTriangle, ArrowLeft, Clock, Globe, Calendar, Video, MousePointerClick } from "lucide-react"
+import type { SessionReplay } from "@/lib/interfaces/session-recording.interface"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { StatCard } from "@/components/dashboard/stat-card"
 import { SectionCard } from "@/components/dashboard/section-card"
@@ -12,14 +13,8 @@ import { PropertyList } from "@/components/dashboard/property-list"
 import { CopyButton } from "@/components/dashboard/copy-field"
 import { EmptyState } from "@/components/dashboard/empty-state"
 
-interface SessionData {
-  id: string
-  visitor_id: string
-  page_url: string
-  duration_ms: number
-  events: any[]
-  created_at: string
-}
+type SessionData = Pick<SessionReplay, "id" | "visitor_id" | "page_url" | "duration_ms" | "events" | "created_at"> &
+  Partial<Pick<SessionReplay, "session_id" | "chunks_received" | "missing_chunks" | "has_full_snapshot" | "updated_at">>
 
 export function ReplayClient({ session }: { session: SessionData }) {
   const playerRef = useRef<HTMLDivElement>(null)
@@ -70,6 +65,10 @@ export function ReplayClient({ session }: { session: SessionData }) {
   }, [session.events])
 
   const eventCount = session.events?.length ?? 0
+  // Chunked sessions (SDK v0.0.3+) are stitched server-side; surface gaps so a
+  // broken replay is explained rather than silently empty.
+  const missing = session.missing_chunks ?? []
+  const noSnapshot = eventCount > 0 && session.has_full_snapshot === false
   const duration = session.duration_ms ? `${Math.round(session.duration_ms / 1000)}s` : "—"
   const recorded = session.created_at ? new Date(session.created_at).toLocaleString() : "—"
 
@@ -92,7 +91,7 @@ export function ReplayClient({ session }: { session: SessionData }) {
           </span>
         }
         description={
-          <span className="font-mono text-xs" title={session.page_url}>
+          <span className="font-mono text-xs" title={session.page_url ?? undefined}>
             {session.page_url}
           </span>
         }
@@ -108,6 +107,16 @@ export function ReplayClient({ session }: { session: SessionData }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <SectionCard title="Replay" description="Use the controls to play, scrub and change speed." icon={Video} flush>
+          {(noSnapshot || missing.length > 0) && (
+            <div className="mx-4 mt-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <span>
+                {noSnapshot
+                  ? "The first chunk of this session (with the initial page snapshot) never arrived, so the replay may not render."
+                  : `Some chunks of this session never arrived (${missing.slice(0, 5).map((i) => `#${i}`).join(", ")}${missing.length > 5 ? "…" : ""}); the replay may skip ahead at those points.`}
+              </span>
+            </div>
+          )}
           {eventCount > 0 ? (
             <div className="p-4">
               <div ref={playerRef} className="overflow-hidden rounded-lg border bg-surface" />
@@ -141,6 +150,7 @@ export function ReplayClient({ session }: { session: SessionData }) {
               { label: "Page URL", value: session.page_url || "—", mono: true },
               { label: "Duration", value: <span className="numeric">{duration}</span> },
               { label: "Events", value: <span className="numeric">{eventCount.toLocaleString()}</span> },
+              ...(session.chunks_received ? [{ label: "Chunks", value: <span className="numeric">{session.chunks_received.toLocaleString()}</span> }] : []),
               { label: "Recorded", value: recorded },
             ]}
           />
