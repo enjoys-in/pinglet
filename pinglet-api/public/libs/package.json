@@ -3,7 +3,6 @@
   "version": "1.3.2",
   "description": "Lightweight Customizable Web & CustomPush Notification SDK for modern web apps. Supports customizable layouts, secure delivery, and real-time updates via SSE.",
   "main": "./pinglet-sse.js",
-  "types": "./pinglet-sse.d.ts",
   "exports": {
     ".": {
       "import": "./pinglet-sse.js",
