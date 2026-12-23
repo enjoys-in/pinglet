@@ -1,23 +1,10 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import * as z from "zod"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,18 +23,20 @@ import {
   Zap,
   CheckCircle,
   XCircle,
-  AlertTriangle,
   MoreHorizontal,
   Eye,
-  Edit,
   Trash2,
   TestTube,
-  Copy,
-  ExternalLink,
   MessageSquare,
   Send,
 } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { StatCard } from "@/components/dashboard/stat-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { DataToolbar } from "@/components/dashboard/data-toolbar"
+import { StatusBadge } from "@/components/dashboard/status-badge"
+import { cn } from "@/lib/utils"
 import { useToast } from "@/hooks/use-toast"
 import Link from "next/link"
 import { eventTriggers } from "./data"
@@ -56,36 +45,17 @@ import { WebhookResponse } from "@/lib/interfaces/webhook.interface"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 
-const getStatusBadge = (status: boolean) => {
-  switch (status) {
-    case true:
-      return (
-        <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
-          <CheckCircle className="w-3 h-3 mr-1" />
-          Active
-        </Badge>
-      )
-    case false:
-      return (
-        <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">
-          <AlertTriangle className="w-3 h-3 mr-1" />
-          Paused
-        </Badge>
-      )
-
-    default:
-      return <Badge variant="secondary">{status}</Badge>
-  }
-}
+const getStatusBadge = (status: boolean) =>
+  status ? <StatusBadge status="active" /> : <StatusBadge status="paused" />
 
 const getTriggerTypeIcon = (type: string) => {
   switch (type) {
     case "telegram":
-      return <Send className="h-4 w-4" />
+      return <Send className="h-3.5 w-3.5" />
     case "discord":
-      return <MessageSquare className="h-4 w-4" />
+      return <MessageSquare className="h-3.5 w-3.5" />
     default:
-      return <Webhook className="h-4 w-4" />
+      return <Webhook className="h-3.5 w-3.5" />
   }
 }
 
@@ -93,7 +63,8 @@ export default function WebhooksPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [webhooks, setWebhooks] = useState<Array<WebhookResponse>>([])
 
-  const [isTestingWebhook, setIsTestingWebhook] = useState(false)
+  const [testingWebhookId, setTestingWebhookId] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
   const { toast } = useToast()
 
 
@@ -111,6 +82,7 @@ export default function WebhooksPage() {
       if (!data.success) {
         throw new Error(data.message)
       }
+      setWebhooks((prev) => prev.filter((w) => w.id !== webhookId))
       toast({
         title: "Webhook deleted",
         description: "The webhook has been removed successfully.",
@@ -124,32 +96,32 @@ export default function WebhooksPage() {
     }
   }
 
-  const handleTest = async (webhook: any) => {
-    setIsTestingWebhook(true)
+  const handleTest = async (webhook: WebhookResponse) => {
+    setTestingWebhookId(webhook.id)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      const { data } = await API.testWebhook(webhook.id)
+      if (!data.success) throw new Error(data.message)
       toast({
-        title: "Test successful",
-        description: "Webhook test completed successfully.",
+        title: "Test webhook dispatched",
+        description: "A test event was queued. Check your endpoint; delivery stats update once it runs.",
       })
-    } catch (error) {
+    } catch (error: any) {
       toast({
         title: "Test failed",
-        description: "Webhook test failed. Please check your configuration.",
+        description: error?.message || "Webhook test failed. Please check your configuration.",
         variant: "destructive",
       })
     } finally {
-      setIsTestingWebhook(false)
+      setTestingWebhookId(null)
     }
   }
 
-  const copyWebhookUrl = (url: string) => {
-    navigator.clipboard.writeText(url)
-    toast({
-      title: "Copied",
-      description: "Webhook URL copied to clipboard.",
-    })
-  }
+  const totalTriggers = webhooks.reduce((sum, w) => sum + (Number(w.triggers ?? (w.success_count ?? 0) + (w.failure_count ?? 0)) || 0), 0)
+  const triggeredWebhooks = webhooks.filter((w) => (w.triggers ?? 0) > 0)
+  const avgSuccessRate = triggeredWebhooks.length
+    ? triggeredWebhooks.reduce((sum, w) => sum + (Number(w.success_rate) || 0), 0) / triggeredWebhooks.length
+    : null
+  const failingWebhooks = webhooks.filter((w) => (w.failure_count ?? 0) > 0).length
   const fetchAllWebhooks = useCallback(async () => {
     try {
       const { data } = await API.getAllWebhooks()
@@ -161,13 +133,15 @@ export default function WebhooksPage() {
         })
         return
       }
-      setWebhooks(data.result)
+      setWebhooks(Array.isArray(data.result) ? data.result : [])
     } catch (error) {
       toast({
         title: "Error",
         description: "Failed to fetch webhooks. Please try again.",
         variant: "destructive",
       })
+    } finally {
+      setLoading(false)
     }
   }, [])
   useEffect(() => {
@@ -175,213 +149,225 @@ export default function WebhooksPage() {
   }, [])
 
   return (
-    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">Webhooks</h2>
-          <p className="text-muted-foreground">Integrate with external services using webhooks</p>
-        </div>
-        <div className="flex items-center space-x-2 shrink-0">
-          <Link href="/u/webhooks/create">
-            <Button>
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <PageHeader
+        eyebrow="Integrations"
+        title="Webhooks"
+        description="Forward notification and subscriber events to external services."
+        actions={
+          <Button asChild>
+            <Link href="/u/webhooks/create">
               <Plus className="mr-2 h-4 w-4" />
-              Add Webhook
-            </Button>
-          </Link>
+              Add webhook
+            </Link>
+          </Button>
+        }
+      />
 
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total webhooks"
+          value={webhooks.length}
+          icon={Webhook}
+          tone="primary"
+          hint={`${webhooks.filter((w) => w.is_active).length} active`}
+          loading={loading}
+        />
+        <StatCard label="Total triggers" value={totalTriggers.toLocaleString()} icon={Zap} tone="info" hint="All time deliveries" loading={loading} />
+        <StatCard
+          label="Avg success rate"
+          value={avgSuccessRate === null ? "—" : `${avgSuccessRate.toFixed(1)}%`}
+          icon={CheckCircle}
+          tone="success"
+          hint="Across all webhooks"
+          loading={loading}
+        />
+        <StatCard
+          label="Failing webhooks"
+          value={failingWebhooks}
+          icon={XCircle}
+          tone={failingWebhooks > 0 ? "destructive" : "neutral"}
+          hint="With at least one failed delivery"
+          loading={loading}
+        />
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Webhooks</CardTitle>
-            <Webhook className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{webhooks.length}</div>
-            <p className="text-xs text-muted-foreground">
-              {webhooks.filter((w) => w.is_active).length} active
-            </p>
-          </CardContent>
-        </Card>
+      <div className="panel overflow-hidden">
+        <DataToolbar
+          search={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search webhooks…"
+          count={loading ? undefined : filteredWebhooks.length}
+          countLabel={filteredWebhooks.length === 1 ? "webhook" : "webhooks"}
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Triggers</CardTitle>
-            <Zap className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {/* {webhooks.reduce((sum, w) => sum + w.totalTriggers, 0).toLocaleString()} */}
-            </div>
-            <p className="text-xs text-muted-foreground">This month</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg Success Rate</CardTitle>
-            <CheckCircle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {/* {(webhooks.reduce((sum, w) => sum + w.successRate, 0) / webhooks.length).toFixed(1)}% */}
-            </div>
-            <p className="text-xs text-muted-foreground">Across all webhooks</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Failed Webhooks</CardTitle>
-            <XCircle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            {/* <div className="text-2xl font-bold">{webhooks.filter((w) => w.is === "failed").length}</div> */}
-            <p className="text-xs text-muted-foreground">Need attention</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Webhooks Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Webhooks</CardTitle>
-          <CardDescription>View and manage your webhook integrations</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center space-x-2 mb-4">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search webhooks..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8"
-              />
-            </div>
+        {loading ? (
+          <div className="divide-y">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-6 px-4 py-3.5">
+                <div className="space-y-1.5">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-3 w-56" />
+                </div>
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="ml-auto h-4 w-16" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))}
           </div>
-
+        ) : filteredWebhooks.length === 0 ? (
+          webhooks.length === 0 ? (
+            <EmptyState
+              compact
+              icon={Webhook}
+              title="No webhooks yet"
+              description="Add a webhook to forward events to Slack, Discord, Telegram or any HTTP endpoint."
+              className="py-12"
+              action={
+                <Button size="sm" asChild>
+                  <Link href="/u/webhooks/create">
+                    <Plus className="mr-1.5 h-3.5 w-3.5" />
+                    Add webhook
+                  </Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              compact
+              icon={Search}
+              title="No matches"
+              description="No webhooks match your search."
+              className="py-12"
+              action={
+                <Button size="sm" variant="outline" onClick={() => setSearchQuery("")}>
+                  Clear search
+                </Button>
+              }
+            />
+          )
+        ) : (
           <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Webhook</TableHead>
-                <TableHead>Event Trigger</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Triggers</TableHead>
-                <TableHead>Success Rate</TableHead>
-                <TableHead>Last Triggered</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredWebhooks.map((webhook) => (
-                <TableRow key={webhook.id}>
-                  <TableCell>
-                    <div className="space-y-1">
-                      <div className="font-medium">{webhook.name}</div>
-                      <div className="text-sm text-muted-foreground line-clamp-1">{webhook.description}</div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className="cursor-pointer">
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span>
-                              {webhook.triggers_on.length} event{webhook.triggers_on.length !== 1 ? "s" : ""}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent className="w-64">
-                            {eventTriggers
-                              .filter((trigger) => webhook.triggers_on.includes(trigger.value as any))
-                              .map((trigger) => trigger.label)
-                              .join(", ")}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      {getTriggerTypeIcon(webhook.type)}
-                      <span className="capitalize">{webhook.type}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>{getStatusBadge(webhook.is_active)}</TableCell>
-                  <TableCell>
-                    {/* <span className="font-medium">{webhook.totalTriggers.toLocaleString()}</span> */}
-                  </TableCell>
-                  <TableCell>
-                    {/* <span className="font-medium">{webhook.successRate}%</span> */}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {/* {webhook.lastTriggered ? new Date(webhook.lastTriggered).toLocaleDateString() : "Never"} */}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <Link href={`/u/webhooks/${webhook.id}`}>
-                          <DropdownMenuItem >
-                            <Eye className="mr-2 h-4 w-4" />
-                            View Details
-                          </DropdownMenuItem></Link>
-                        <DropdownMenuItem onClick={() => handleTest(webhook)} disabled={isTestingWebhook}>
-                          <TestTube className="mr-2 h-4 w-4" />
-                          {isTestingWebhook ? "Testing..." : "Test Webhook"}
-                        </DropdownMenuItem>
-                        <Link href={`/u/webhooks/${webhook.id}`}>
-                          <DropdownMenuItem>
-                            <Edit className="mr-2 h-4 w-4" />
-                            Edit
-                          </DropdownMenuItem>
-                        </Link>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive">
-                              <Trash2 className="mr-2 h-4 w-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This action cannot be undone. This will permanently delete the webhook and all
-                                associated data.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction
-                                onClick={() => handleDelete(webhook.id)}
-                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                              >
-                                Delete
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Webhook</TableHead>
+                  <TableHead>Events</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Triggers</TableHead>
+                  <TableHead className="text-right">Success rate</TableHead>
+                  <TableHead>Last triggered</TableHead>
+                  <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {filteredWebhooks.map((webhook) => {
+                  const events = webhook.triggers_on ?? []
+                  const failing = (webhook.failure_count ?? 0) > 0
+                  return (
+                    <TableRow key={webhook.id}>
+                      <TableCell>
+                        <div className="min-w-0 space-y-0.5">
+                          <Link href={`/u/webhooks/${webhook.id}`} className="font-medium hover:text-primary hover:underline underline-offset-4">
+                            {webhook.name}
+                          </Link>
+                          {webhook.description && (
+                            <div className="line-clamp-1 max-w-xs text-xs text-muted-foreground">{webhook.description}</div>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button type="button" className="rounded-full focus-visible:outline-none">
+                                <Badge variant="outline" className="numeric cursor-default">
+                                  {events.length} event{events.length !== 1 ? "s" : ""}
+                                </Badge>
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="w-64">
+                              {eventTriggers
+                                .filter((trigger) => events.includes(trigger.value as any))
+                                .map((trigger) => trigger.label)
+                                .join(", ") || "No events"}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                            {getTriggerTypeIcon(webhook.type)}
+                          </span>
+                          <span className="capitalize">{webhook.type}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>{getStatusBadge(webhook.is_active)}</TableCell>
+                      <TableCell className="numeric text-right">{(webhook.triggers ?? 0).toLocaleString()}</TableCell>
+                      <TableCell className={cn("numeric text-right", failing && "text-destructive")}>
+                        {webhook.triggers ? `${webhook.success_rate ?? 0}%` : "—"}
+                      </TableCell>
+                      <TableCell className="numeric whitespace-nowrap text-sm text-muted-foreground">
+                        {webhook.last_triggered_at ? new Date(webhook.last_triggered_at).toLocaleString() : "Never"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for ${webhook.name}`}>
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem asChild>
+                              <Link href={`/u/webhooks/${webhook.id}`}>
+                                <Eye className="mr-2 h-4 w-4" />
+                                View details
+                              </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleTest(webhook)} disabled={testingWebhookId === webhook.id}>
+                              <TestTube className="mr-2 h-4 w-4" />
+                              {testingWebhookId === webhook.id ? "Testing..." : "Test webhook"}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive focus:text-destructive">
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete “{webhook.name}”?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    This action cannot be undone. This will permanently delete the webhook and all
+                                    associated data.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() => handleDelete(webhook.id)}
+                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                  >
+                                    Delete
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
           </div>
-        </CardContent>
-      </Card>
-
+        )}
+      </div>
     </div>
   )
 }

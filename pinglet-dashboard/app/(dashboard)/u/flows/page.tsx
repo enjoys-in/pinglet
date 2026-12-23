@@ -3,9 +3,16 @@
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { StatCard } from "@/components/dashboard/stat-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { DataToolbar } from "@/components/dashboard/data-toolbar"
+import { StatusBadge } from "@/components/dashboard/status-badge"
+import { PropertyList } from "@/components/dashboard/property-list"
 import {
   Dialog,
   DialogContent,
@@ -18,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Plus, Search, GitBranch, Play, Pause, MoreHorizontal,
-  Eye, Edit, Trash2, Download, Zap, Copy, Loader2,
+  Eye, Edit, Trash2, Download, Zap, Copy, Loader2, Bell,
 } from "lucide-react"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -33,12 +40,8 @@ import JsonEditor from "@/components/workflow/notification-flow/json-editor"
 import { API } from "@/lib/api/handler"
 import { db } from "@/lib/db"
 import type { AllProjectsResponse } from "@/lib/interfaces/project.interface"
-
-const statusConfig: Record<string, { label: string; icon: typeof Play; className: string }> = {
-  active: { label: "Active", icon: Play, className: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" },
-  paused: { label: "Paused", icon: Pause, className: "bg-amber-500/10 text-amber-600 border-amber-500/20" },
-  draft:  { label: "Draft",  icon: Edit, className: "bg-muted text-muted-foreground border-border" },
-}
+import { buildFlowEditorUrl, normalizeFlow, normalizeFlows, type FlowStats } from "../_lib/flows"
+import { getCachedProjects, refreshProjectsCache } from "../_lib/cache"
 
 function formatDate(val: string | undefined, style: 'short' | 'full' = 'short'): string {
   if (!val) return "—"
@@ -63,7 +66,7 @@ export default function FlowsPage() {
   const [newProject, setNewProject] = useState("")
   const [projects, setProjects] = useState<AllProjectsResponse[]>([])
   const [projectsLoading, setProjectsLoading] = useState(false)
-  const [stats, setStats] = useState<{ totalFlows: number; activeFlows: number; totalTriggers: number; totalNotifications: number }>({ totalFlows: 0, activeFlows: 0, totalTriggers: 0, totalNotifications: 0 })
+  const [stats, setStats] = useState<FlowStats>({ totalFlows: 0, activeFlows: 0, eventTriggers: 0, notificationActions: 0 })
   const { toast } = useToast()
   const router = useRouter()
 
@@ -71,23 +74,32 @@ export default function FlowsPage() {
   const fetchFlows = useCallback(async () => {
     setLoading(true)
     try {
-      const cached = await db.getAllItems("flows")
-      if (cached?.length) {
-        setFlows(cached as unknown as FlowExport[])
+      const replaceCache = async (rows: FlowExport[]) => {
+        try {
+          const table = db.getRawDb().flows
+          await table.clear()
+          if (rows.length) await table.bulkPut(rows)
+        } catch {}
+      }
+      const cached = normalizeFlows(await db.getAllItems("flows").catch(() => []))
+      if (cached.length) {
+        setFlows(cached)
         setLoading(false)
         // Refresh in background
         API.getFlows().then(({ data }) => {
-          if (data.success && data.result) {
-            setFlows(data.result)
-            db.bulkPutItems("flows", data.result as any)
+          if (data.success && Array.isArray(data.result)) {
+            const rows = normalizeFlows(data.result)
+            setFlows(rows)
+            replaceCache(rows)
           }
         }).catch(() => {})
         return
       }
       const { data } = await API.getFlows()
-      if (data.success && data.result) {
-        setFlows(data.result)
-        db.bulkPutItems("flows", data.result as any)
+      if (data.success && Array.isArray(data.result)) {
+        const rows = normalizeFlows(data.result)
+        setFlows(rows)
+        replaceCache(rows)
       }
     } catch {
       toast({ title: "Failed to load flows", variant: "destructive" })
@@ -101,7 +113,13 @@ export default function FlowsPage() {
     try {
       const { data } = await API.getFlowStats()
       if (data.success && data.result) {
-        setStats(data.result)
+        const r = data.result
+        setStats({
+          totalFlows: Number(r.totalFlows) || 0,
+          activeFlows: Number(r.activeFlows) || 0,
+          eventTriggers: Number(r.eventTriggers ?? r.totalTriggers) || 0,
+          notificationActions: Number(r.notificationActions ?? r.totalNotifications) || 0,
+        })
       }
     } catch {
       // Stats are non-critical, compute locally as fallback
@@ -114,16 +132,10 @@ export default function FlowsPage() {
   const fetchProjects = useCallback(async () => {
     setProjectsLoading(true)
     try {
-      const { data } = await API.getAllProjects()
-      if (data.success && data.result) {
-        setProjects(data.result)
-        await db.bulkPutItems("projects", data.result as any[])
-      }
-    } catch {
-      try {
-        const cached = await db.getAllItems("projects")
-        if (cached?.length) setProjects(cached as unknown as AllProjectsResponse[])
-      } catch {}
+      const cached = await getCachedProjects()
+      if (cached.length) setProjects(cached)
+      const fresh = await refreshProjectsCache()
+      if (fresh) setProjects(fresh)
     } finally {
       setProjectsLoading(false)
     }
@@ -132,14 +144,14 @@ export default function FlowsPage() {
   useEffect(() => { fetchProjects() }, [fetchProjects])
 
   const filtered = flows.filter(f =>
-    f.name.toLowerCase().includes(search.toLowerCase()) ||
+    (f.name || "").toLowerCase().includes(search.toLowerCase()) ||
     (f.description || "").toLowerCase().includes(search.toLowerCase()),
   )
 
   // Compute local stats as fallback
   const activeCount = stats.activeFlows || flows.filter(f => f.status === "active").length
-  const triggerCount = stats.totalTriggers || flows.reduce((s, f) => s + (f.nodes?.filter(n => n.type === "event_trigger").length || 0), 0)
-  const actionCount = stats.totalNotifications || flows.reduce((s, f) => s + (f.nodes?.filter(n => n.type === "notification").length || 0), 0)
+  const triggerCount = stats.eventTriggers || flows.reduce((s, f) => s + (f.nodes?.filter(n => n.type === "event_trigger").length || 0), 0)
+  const actionCount = stats.notificationActions || flows.reduce((s, f) => s + (f.nodes?.filter(n => n.type === "notification").length || 0), 0)
 
   // Create
   const handleCreate = async () => {
@@ -156,14 +168,15 @@ export default function FlowsPage() {
       }
       const { data } = await API.createFlow(payload)
       if (data.success && data.result) {
-        const created = data.result
+        const created = normalizeFlow(data.result)
         db.putItem("flows", created as any)
+        setFlows(prev => [...prev, created])
         setCreateOpen(false)
         setNewName("")
         setNewDesc("")
         setNewProject("")
         toast({ title: "Flow created", description: `"${created.name}" is ready to edit.` })
-        router.push(`/u/flows/manage/build?id=${created.id}&projectId=${newProject}`)
+        router.push(buildFlowEditorUrl(created.id, created.projectId || newProject))
       } else {
         throw new Error(data.message || "Create failed")
       }
@@ -214,6 +227,10 @@ export default function FlowsPage() {
 
   // Duplicate
   const handleDuplicate = async (flow: FlowExport) => {
+    if (!flow.projectId) {
+      toast({ title: "Cannot duplicate", description: "This flow has no project.", variant: "destructive" })
+      return
+    }
     try {
       const payload = {
         name: `${flow.name} (Copy)`,
@@ -225,13 +242,16 @@ export default function FlowsPage() {
       }
       const { data } = await API.createFlow(payload)
       if (data.success && data.result) {
-        setFlows(prev => [...prev, data.result])
-        db.putItem("flows", data.result as any)
+        const created = normalizeFlow(data.result)
+        setFlows(prev => [...prev, created])
+        db.putItem("flows", created as any)
         toast({ title: "Flow duplicated" })
         fetchStats()
+      } else {
+        throw new Error(data.message || "Duplicate failed")
       }
-    } catch {
-      toast({ title: "Failed to duplicate flow", variant: "destructive" })
+    } catch (err: any) {
+      toast({ title: "Failed to duplicate flow", description: err?.message, variant: "destructive" })
     }
   }
 
@@ -248,195 +268,189 @@ export default function FlowsPage() {
   }
 
   return (
-    <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Notification Flows</h2>
-          <p className="text-muted-foreground">Build event-driven notification workflows visually</p>
-        </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" /> Create Flow
-        </Button>
-      </div>
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <PageHeader
+        eyebrow="Automation"
+        title="Notification flows"
+        description="Build event-driven notification workflows visually."
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" /> Create flow
+          </Button>
+        }
+      />
 
       {/* Stats */}
-      <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Flows</CardTitle>
-            <GitBranch className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalFlows || flows.length}</div>
-            <p className="text-xs text-muted-foreground">{activeCount} active</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Event Triggers</CardTitle>
-            <Zap className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{triggerCount}</div>
-            <p className="text-xs text-muted-foreground">Across all flows</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Notifications</CardTitle>
-            <Zap className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{actionCount}</div>
-            <p className="text-xs text-muted-foreground">Notification actions</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Flows</CardTitle>
-            <Play className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{activeCount}</div>
-            <p className="text-xs text-muted-foreground">Currently running</p>
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total flows" value={(stats.totalFlows || flows.length).toLocaleString()} icon={GitBranch} hint={`${activeCount} active`} loading={loading} />
+        <StatCard label="Event triggers" value={triggerCount.toLocaleString()} icon={Zap} tone="info" hint="Across all flows" loading={loading} />
+        <StatCard label="Notification actions" value={actionCount.toLocaleString()} icon={Bell} tone="success" hint="Send steps in flows" loading={loading} />
+        <StatCard label="Active flows" value={activeCount.toLocaleString()} icon={Play} tone="success" hint="Currently running" loading={loading} />
       </div>
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Search flows..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="pl-8"
+      {/* Flows table */}
+      <div className="panel overflow-hidden">
+        <DataToolbar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search flows…"
+          count={loading ? undefined : filtered.length}
+          countLabel={filtered.length === 1 ? "flow" : "flows"}
         />
-      </div>
-
-      {/* Flow Cards */}
-      {loading ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <Loader2 className="size-12 text-muted-foreground/40 mb-4 animate-spin" />
-            <p className="text-sm text-muted-foreground">Loading flows...</p>
-          </CardContent>
-        </Card>
-      ) : filtered.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <GitBranch className="size-12 text-muted-foreground/40 mb-4" />
-            <h3 className="text-lg font-semibold mb-1">
-              {flows.length === 0 ? "No flows yet" : "No matching flows"}
-            </h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              {flows.length === 0
-                ? "Create your first event-driven notification flow."
-                : "Try a different search term."}
-            </p>
-            {flows.length === 0 && (
-              <Button onClick={() => setCreateOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Create Flow
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map(flow => {
-            const st = statusConfig[flow.status] || statusConfig.draft
-            const StIcon = st.icon
-            const triggers = flow.nodes.filter(n => n.type === "event_trigger").length
-            const notifs = flow.nodes.filter(n => n.type === "notification").length
-            return (
-              <Card key={flow.id} className="group relative hover:shadow-md transition-shadow">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1 min-w-0 mr-2">
-                      <CardTitle className="text-base truncate">{flow.name}</CardTitle>
-                      {flow.description && (
-                        <CardDescription className="mt-1 line-clamp-2 text-xs">{flow.description}</CardDescription>
+        {loading ? (
+          <div className="divide-y">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 px-4 py-3.5">
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-48" />
+                  <Skeleton className="h-3 w-72 max-w-full" />
+                </div>
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="hidden h-4 w-24 md:block" />
+                <Skeleton className="h-8 w-8 rounded-lg" />
+              </div>
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          flows.length === 0 ? (
+            <EmptyState
+              compact
+              className="py-14"
+              icon={GitBranch}
+              title="No flows yet"
+              description="Create your first event-driven notification flow."
+              action={
+                <Button onClick={() => setCreateOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" /> Create flow
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              compact
+              className="py-14"
+              icon={Search}
+              title="No matching flows"
+              description="Try a different search term."
+              action={<Button variant="outline" size="sm" onClick={() => setSearch("")}>Clear search</Button>}
+            />
+          )
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="min-w-[240px]">Flow</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">Project</TableHead>
+                <TableHead className="hidden lg:table-cell">Steps</TableHead>
+                <TableHead className="hidden sm:table-cell">Updated</TableHead>
+                <TableHead className="w-[120px] text-right"><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map(flow => {
+                const triggers = flow.nodes.filter(n => n.type === "event_trigger").length
+                const notifs = flow.nodes.filter(n => n.type === "notification").length
+                const project = projects.find(p => p.unique_id === flow.projectId)
+                return (
+                  <TableRow key={flow.id} className="group">
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() => router.push(buildFlowEditorUrl(flow.id, flow.projectId))}
+                        className="block max-w-[420px] text-left"
+                      >
+                        <span className="block truncate font-medium group-hover:text-primary">{flow.name}</span>
+                        {flow.description && (
+                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{flow.description}</span>
+                        )}
+                      </button>
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={flow.status || "draft"} />
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {flow.projectId ? (
+                        <div className="min-w-0">
+                          <p className="truncate text-sm">{project?.name || "—"}</p>
+                          <p className="truncate font-mono text-xs text-muted-foreground">{project?.website_domain || flow.projectId}</p>
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
                       )}
-                    </div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8 shrink-0">
-                          <MoreHorizontal className="size-4" />
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell">
+                      <div className="numeric flex items-center gap-3 text-xs text-muted-foreground">
+                        <span title="Nodes"><span className="font-medium text-foreground">{flow.nodes.length}</span> nodes</span>
+                        <span className="inline-flex items-center gap-1" title="Event triggers"><Zap className="h-3 w-3" />{triggers}</span>
+                        <span className="inline-flex items-center gap-1" title="Notifications"><Bell className="h-3 w-3" />{notifs}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="numeric hidden whitespace-nowrap text-xs text-muted-foreground sm:table-cell">
+                      {formatDate(flow.updatedAt || flow.updated_at)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="hidden h-8 text-xs sm:inline-flex"
+                          onClick={() => router.push(buildFlowEditorUrl(flow.id, flow.projectId))}
+                        >
+                          <Edit className="mr-1.5 h-3.5 w-3.5" /> Open
                         </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setViewTarget(flow)}>
-                          <Eye className="mr-2 h-4 w-4" /> View Details
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => router.push(`/u/flows/manage/build?id=${flow.id}&projectId=${flow.projectId}`)}>
-                          <Edit className="mr-2 h-4 w-4" /> Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => toggleStatus(flow)}>
-                          {flow.status === "active" ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
-                          {flow.status === "active" ? "Pause" : "Activate"}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => handleDuplicate(flow)}>
-                          <Copy className="mr-2 h-4 w-4" /> Duplicate
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleExport(flow)}>
-                          <Download className="mr-2 h-4 w-4" /> Export JSON
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTarget(flow.id)}>
-                          <Trash2 className="mr-2 h-4 w-4" /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <div className="flex items-center gap-2 mb-3 flex-wrap">
-                    <Badge variant="outline" className={st.className}>
-                      <StIcon className="size-3 mr-1" /> {st.label}
-                    </Badge>
-                    {flow.projectId && (
-                      <Badge variant="secondary" className="text-[10px]">
-                        {projects.find(p => p.unique_id === flow.projectId)?.name || flow.projectId}
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                    <span>{flow.nodes.length} nodes</span>
-                    <span>{triggers} triggers</span>
-                    <span>{notifs} notifications</span>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground mt-2">
-                    Updated {formatDate(flow.updatedAt || flow.updated_at)}
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full mt-3 text-xs"
-                    onClick={() => router.push(`/u/flows/manage/build?id=${flow.id}&projectId=${flow.projectId}`)}
-                  >
-                    <Edit className="size-3.5 mr-1.5" /> Open Editor
-                  </Button>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
-      )}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for ${flow.name}`}>
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-44">
+                            <DropdownMenuItem onClick={() => setViewTarget(flow)}>
+                              <Eye className="mr-2 h-4 w-4" /> View details
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => router.push(buildFlowEditorUrl(flow.id, flow.projectId))}>
+                              <Edit className="mr-2 h-4 w-4" /> Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => toggleStatus(flow)}>
+                              {flow.status === "active" ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
+                              {flow.status === "active" ? "Pause" : "Activate"}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => handleDuplicate(flow)}>
+                              <Copy className="mr-2 h-4 w-4" /> Duplicate
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleExport(flow)}>
+                              <Download className="mr-2 h-4 w-4" /> Export JSON
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTarget(flow.id)}>
+                              <Trash2 className="mr-2 h-4 w-4" /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
 
       {/* ─── Create Dialog ─── */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Create New Flow</DialogTitle>
+            <DialogTitle>Create new flow</DialogTitle>
             <DialogDescription>Name your flow and jump into the visual editor.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Project <span className="text-destructive">*</span></Label>
+              <Label htmlFor="flow-project">Project <span className="text-destructive">*</span></Label>
               <Select value={newProject} onValueChange={setNewProject}>
-                <SelectTrigger>
+                <SelectTrigger id="flow-project">
                   <SelectValue placeholder={projectsLoading ? "Loading projects..." : "Select a project"} />
                 </SelectTrigger>
                 <SelectContent>
@@ -448,9 +462,9 @@ export default function FlowsPage() {
                   {projects.map(p => (
                     <SelectItem key={p.id} value={p.unique_id}>
                       <span className="flex items-center gap-2">
-                        <span className={`size-2 rounded-full ${p.is_active ? "bg-emerald-500" : "bg-gray-400"}`} />
+                        <span className={`size-2 rounded-full ${p.is_active ? "bg-live" : "bg-muted-foreground/50"}`} />
                         {p.name}
-                        <span className="text-xs text-muted-foreground">({p.website_domain})</span>
+                        <span className="font-mono text-xs text-muted-foreground">{p.website_domain}</span>
                       </span>
                     </SelectItem>
                   ))}
@@ -458,14 +472,14 @@ export default function FlowsPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Flow Name <span className="text-destructive">*</span></Label>
-              <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="e.g. Welcome Series" />
+              <Label htmlFor="flow-name">Flow name <span className="text-destructive">*</span></Label>
+              <Input id="flow-name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="e.g. Welcome Series" />
             </div>
             <div className="space-y-2">
-              <Label>Description (optional)</Label>
-              <Textarea value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="What does this flow do?" rows={2} />
+              <Label htmlFor="flow-desc">Description <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Textarea id="flow-desc" value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="What does this flow do?" rows={2} />
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 border-t pt-4">
               <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
               <Button disabled={!newName.trim() || !newProject || creating} onClick={handleCreate}>
                 {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -484,16 +498,20 @@ export default function FlowsPage() {
             <DialogDescription>{viewTarget?.description || "No description"}</DialogDescription>
           </DialogHeader>
           {viewTarget && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><span className="text-muted-foreground">Status:</span> <Badge variant="outline" className="ml-1">{viewTarget.status}</Badge></div>
-                <div><span className="text-muted-foreground">Project:</span> <Badge variant="secondary" className="ml-1">{viewTarget.projectId?.replace("project_", "") || "—"}</Badge></div>
-                <div><span className="text-muted-foreground">Nodes:</span> <span className="font-medium ml-1">{viewTarget.nodes.length}</span></div>
-                <div><span className="text-muted-foreground">Edges:</span> <span className="font-medium ml-1">{viewTarget.edges.length}</span></div>
-                <div><span className="text-muted-foreground">Created:</span> <span className="ml-1">{formatDate(viewTarget.createdAt || viewTarget.created_at, 'full')}</span></div>
-              </div>
+            <div className="space-y-4">
+              <PropertyList
+                className="rounded-lg border px-4 py-3"
+                items={[
+                  { label: "Status", value: <StatusBadge status={viewTarget.status || "draft"} /> },
+                  { label: "Project", value: projects.find(p => p.unique_id === viewTarget.projectId)?.name || viewTarget.projectId || "—" },
+                  { label: "Nodes", value: <span className="numeric">{viewTarget.nodes.length}</span> },
+                  { label: "Edges", value: <span className="numeric">{viewTarget.edges.length}</span> },
+                  { label: "Created", value: formatDate(viewTarget.createdAt || viewTarget.created_at, 'full') },
+                  { label: "Flow ID", value: viewTarget.id, mono: true },
+                ]}
+              />
               <div>
-                <p className="text-xs font-medium mb-1">Flow Payload</p>
+                <p className="eyebrow mb-1.5">Flow payload</p>
                 <JsonEditor
                   value={JSON.stringify(viewTarget, null, 2)}
                   onChange={() => {}}

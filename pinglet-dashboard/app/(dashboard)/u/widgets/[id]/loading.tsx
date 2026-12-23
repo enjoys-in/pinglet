@@ -1,5 +1,5 @@
-import PingletLoader from "@/components/loader/PingletLoader";
+import { FormSkeleton } from "@/components/dashboard/skeletons"
 
 export default function Loading() {
-  return <PingletLoader variant="component" message="Loading Webhooks..." />
+  return <FormSkeleton sections={3} />
 }

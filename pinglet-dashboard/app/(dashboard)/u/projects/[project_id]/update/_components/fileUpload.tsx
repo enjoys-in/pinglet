@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Upload, X, Image, Check } from 'lucide-react';
+import { Upload, X, Check } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface FileUploadProps {
   label: string;
@@ -67,80 +68,72 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     }
   };
 
+  const inputId = React.useId();
   return (
-    <div className="space-y-3">
-      <label className="block text-sm font-semibold text-slate-700">
+    <div className="space-y-1.5">
+      <label htmlFor={inputId} className="block text-sm font-medium leading-none">
         {label}
       </label>
-      
+
       <div
-        className={`relative border-2 border-dashed rounded-xl p-8 transition-all duration-300 group ${
+        className={cn(
+          'group relative rounded-lg border border-dashed p-6 transition-colors',
           dragActive
-            ? 'border-indigo-400 bg-gradient-to-br from-indigo-50 to-purple-50 scale-[1.02]'
+            ? 'border-primary bg-primary-soft'
             : error
-            ? 'border-red-300 bg-red-50'
+            ? 'border-destructive/50 bg-destructive/5'
             : preview
-            ? 'border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-50'
-            : 'border-slate-300 hover:border-indigo-400 hover:bg-gradient-to-br hover:from-slate-50 hover:to-indigo-50'
-        }`}
+            ? 'border-success/40 bg-success/5'
+            : 'bg-muted/30 hover:border-primary/40 hover:bg-muted/60'
+        )}
         onDragEnter={handleDrag}
         onDragLeave={handleDrag}
         onDragOver={handleDrag}
         onDrop={handleDrop}
       >
         <input
+          id={inputId}
           ref={fileInputRef}
           type="file"
           accept={accept}
           onChange={handleChange}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
-        
+
         {preview ? (
-          <div className="relative group">
+          <div className="relative">
             <img
               src={preview}
-              alt="File preview"
-              className="max-h-40 mx-auto rounded-xl object-cover shadow-lg"
+              alt={`${label} preview`}
+              className="mx-auto max-h-36 rounded-lg object-cover shadow-sm"
             />
-            <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-300 rounded-xl flex items-center justify-center">
-              <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-white rounded-full p-2 shadow-lg">
-                <Check className="w-5 h-5 text-emerald-600" />
-              </div>
-            </div>
+            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-card/90 px-1.5 py-0.5 text-[11px] font-medium text-success shadow-xs">
+              <Check className="h-3 w-3" />
+              Ready
+            </span>
             <button
               type="button"
               onClick={removeFile}
-              className="absolute -top-3 -right-3 bg-gradient-to-r from-red-500 to-pink-500 text-white rounded-full p-2 hover:from-red-600 hover:to-pink-600 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-110"
+              aria-label={`Remove ${label}`}
+              className="absolute -right-2 -top-2 z-10 rounded-full border bg-card p-1.5 text-muted-foreground shadow-sm transition-colors hover:text-destructive"
             >
-              <X className="w-4 h-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
         ) : (
-          <div className="text-center">
-            <div className="relative">
-              <div className="absolute inset-0 bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full blur-lg opacity-20 group-hover:opacity-30 transition-opacity duration-300"></div>
-              <Upload className="relative mx-auto h-14 w-14 text-slate-400 group-hover:text-indigo-500 transition-colors duration-300" />
-            </div>
-            <div className="mt-6">
-              <p className="text-sm text-slate-600">
-                <span className="font-semibold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 transition-all duration-300">
-                  Click to upload
-                </span>{' '}
-                or drag and drop
-              </p>
-              <p className="text-xs text-slate-500 mt-1">PNG, JPG, GIF up to 10MB</p>
-            </div>
+          <div className="flex flex-col items-center text-center">
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg border bg-card text-muted-foreground shadow-xs transition-colors group-hover:text-primary">
+              <Upload className="h-4 w-4" />
+            </span>
+            <p className="mt-3 text-sm text-muted-foreground">
+              <span className="font-medium text-primary">Click to upload</span> or drag and drop
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">PNG, JPG, GIF up to 10MB</p>
           </div>
         )}
       </div>
-      
-      {error && (
-        <p className="text-sm text-red-600 flex items-center space-x-1">
-          <X className="w-4 h-4" />
-          <span>{error}</span>
-        </p>
-      )}
+
+      {error && <p className="text-xs font-medium text-destructive">{error}</p>}
     </div>
   );
 };

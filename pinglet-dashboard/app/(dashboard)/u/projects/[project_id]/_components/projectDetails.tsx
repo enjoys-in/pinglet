@@ -1,19 +1,55 @@
 "use client";
 import { ProjectDetailsResponse } from "@/lib/interfaces/project.interface";
 import React, { useEffect, useState } from "react";
-import { Globe, Tag, Activity, Webhook, Users, BookOpen, ExternalLink } from "lucide-react";
-import Link from "next/link";
+import { Globe, Webhook, Users, UserCheck } from "lucide-react";
+import { StatCard } from "@/components/dashboard/stat-card";
 
 import { toast } from "@/hooks/use-toast";
 import { API } from "@/lib/api/handler";
 import { TemplateCard } from "./integrationCard";
 import WebhookCard from "./webhookCard";
+import ServerKeyCard from "./serverKeyCard";
 import ProjectHeader from "./projectHeader";
 import ProjectWebsiteInfoCard from "./projectWebsiteInfoCard";
+import type { WebhookResponse } from "@/lib/interfaces/webhook.interface";
+import { RecentNotificationsCard } from "../../../dashboard/_components/recent-notifications-card";
+import { getCachedProjects, refreshProjectsCache } from "../../../_lib/cache";
 
 const ProjectDetails = ({ project }: { project: ProjectDetailsResponse }) => {
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [onlineCount, setOnlineCount] = useState<number | null>(null);
+    const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
+    const [webhooks, setWebhooks] = useState<WebhookResponse[]>([]);
+    const [webhooksLoading, setWebhooksLoading] = useState(true);
+
+    // Subscriber count comes from the GET /projects list row (`subscriptions`), cache-first.
+    useEffect(() => {
+        let cancelled = false;
+        const pick = (rows: { id: number; subscriptions: number | string }[] | null) => {
+            const row = rows?.find((r) => Number(r.id) === Number(project.id));
+            if (!cancelled && row) setSubscriberCount(Number(row.subscriptions) || 0);
+            return !!row;
+        };
+        getCachedProjects().then((rows) => {
+            pick(rows);
+            return refreshProjectsCache();
+        }).then((fresh) => {
+            if (fresh && !pick(fresh) && !cancelled) setSubscriberCount(0);
+        });
+        return () => { cancelled = true; };
+    }, [project.id]);
+
+    // Webhooks are account-level in the API (no project relation), so list the account's webhooks.
+    useEffect(() => {
+        let cancelled = false;
+        API.getAllWebhooks()
+            .then(({ data }) => {
+                if (!cancelled && data?.success && Array.isArray(data.result)) setWebhooks(data.result);
+            })
+            .catch(() => {})
+            .finally(() => { if (!cancelled) setWebhooksLoading(false); });
+        return () => { cancelled = true; };
+    }, []);
 
     useEffect(() => {
         const fetchPresence = async () => {
@@ -33,147 +69,70 @@ const ProjectDetails = ({ project }: { project: ProjectDetailsResponse }) => {
         setTimeout(() => setCopiedId(null), 2000);
         toast({
             title: "Copied to clipboard!",
-            description: "HTML code has been copied successfully.",
+            description: type === "project" ? "Project ID copied." : type === "website" ? "Website ID copied." : "Snippet copied.",
         });
     };
 
-    const getCategoryColor = (category: string) => {
-        const colors = {
-            Analytics: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
-            Support: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
-            Security: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20",
-            SEO: "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20",
-            Performance: "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20",
-        };
-        return (
-            colors[category as keyof typeof colors] || "bg-muted text-muted-foreground"
-        );
-    };
-
-    const MetricCard = ({
-        icon: Icon,
-        label,
-        value,
-        color,
-    }: {
-        icon: any;
-        label: string;
-        value: string | number;
-        color: string;
-    }) => (
-        <div className="group relative overflow-hidden rounded-2xl p-6 border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5">
-            <div
-                className={`absolute inset-0 bg-gradient-to-br ${color} opacity-0 group-hover:opacity-[0.06] transition-opacity duration-500`}
-            />
-            <div className="relative">
-                <div
-                    className={`inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br ${color} shadow-md mb-4`}
-                >
-                    <Icon className="w-5 h-5 text-white" />
-                </div>
-                <div className="text-2xl font-bold text-foreground mb-1">{value}</div>
-                <div className="text-sm text-muted-foreground">{label}</div>
-            </div>
-        </div>
-    );
-
-    const StatusBadge = ({ isActive }: { isActive: boolean }) => (
-        <span
-            className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${isActive
-                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                    : "bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
-                }`}
-        >
-            <div
-                className={`w-2 h-2 rounded-full mr-2 ${isActive ? "bg-emerald-500" : "bg-red-500"
-                    }`}
-            />
-            {isActive ? "Active" : "Inactive"}
-        </span>
-    );
     return (
-        <div className="space-y-8">
+        <div className="flex flex-col gap-6 animate-fade-up">
             {/* Header Section */}
-            <ProjectHeader
-                project={project}
-                copyToClipboard={copyToClipboard}
-                StatusBadge={StatusBadge}
-            />
+            <ProjectHeader project={project} copyToClipboard={copyToClipboard} />
 
             {/* Metrics Overview */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                {onlineCount !== null && (
-                    <div className="group relative overflow-hidden rounded-2xl p-6 border border-emerald-500/30 bg-card/80 backdrop-blur-sm shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5">
-                        <div className="absolute inset-0 bg-gradient-to-br from-emerald-500 to-teal-600 opacity-[0.06]" />
-                        <div className="relative">
-                            <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-md mb-4">
-                                <Users className="w-5 h-5 text-white" />
-                            </div>
-                            <div className="flex items-center gap-2 mb-1">
-                                <span className="relative flex h-2.5 w-2.5">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-                                </span>
-                                <span className="text-2xl font-bold text-foreground">{onlineCount}</span>
-                            </div>
-                            <div className="text-sm text-muted-foreground">Users Online</div>
-                        </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="panel flex flex-col gap-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-medium text-muted-foreground">Online now</span>
+                        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-success/10 text-success">
+                            <Users className="h-3.5 w-3.5" />
+                        </span>
                     </div>
-                )}
-                <MetricCard
+                    <div className="flex items-center gap-2.5">
+                        {onlineCount !== null && <span className="live-dot" aria-hidden />}
+                        <span className="numeric font-display text-[28px] font-semibold leading-none tracking-tight">
+                            {onlineCount === null ? "—" : onlineCount.toLocaleString()}
+                        </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">Live visitors · refreshes every 30s</div>
+                </div>
+                <StatCard
+                    icon={UserCheck}
+                    label="Subscribers"
+                    value={subscriberCount === null ? "—" : subscriberCount.toLocaleString()}
+                    hint="Push subscribers for this project"
+                />
+                <StatCard
                     icon={Globe}
-                    label="Website Status"
+                    tone={project.website?.is_active ? "success" : "neutral"}
+                    label="Website status"
                     value={project.website?.is_active ? "Live" : "Offline"}
-                    color="from-emerald-500 to-teal-600"
+                    hint={<span className="font-mono">{project.website?.domain}</span>}
                 />
-                <MetricCard
-                    icon={Tag}
-                    label="Tags"
-                    value={project.website?.tags?.length ?? 0}
-                    color="from-blue-500 to-indigo-600"
-                />
-                <MetricCard
+                <StatCard
                     icon={Webhook}
-                    label="Webhooks"
-                    value={project.webhooks?.length ?? 0}
-                    color="from-purple-500 to-pink-600"
-                />
-                <MetricCard
-                    icon={Activity}
-                    label="Category"
-                    value={project.category?.is_active ? "Active" : "Inactive"}
-                    color="from-orange-500 to-red-600"
+                    tone="info"
+                    label="Account webhooks"
+                    value={webhooksLoading ? "—" : webhooks.length}
+                    hint={`${project.website?.tags?.length ?? 0} website tags`}
                 />
             </div>
 
-            <ProjectWebsiteInfoCard
-                project={project}
-                website={project.website}
-                copyToClipboard={copyToClipboard}
-                StatusBadge={StatusBadge}
-                category={project.category}
-            />
-
-            {/* Quick Documentation Link */}
-            <Link href="/docs" target="_blank" className="block group">
-                <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                            <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md">
-                                <BookOpen className="w-5 h-5 text-white" />
-                            </div>
-                            <div>
-                                <h3 className="text-base font-semibold text-foreground group-hover:text-primary transition-colors">SDK Documentation</h3>
-                                <p className="text-sm text-muted-foreground">Integration guides, API reference, and custom events</p>
-                            </div>
-                        </div>
-                        <ExternalLink className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
-                    </div>
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 space-y-6">
+                    <TemplateCard project={project} />
+                    <ServerKeyCard projectId={project.id} projectUniqueId={project.unique_id} />
+                    <RecentNotificationsCard projectUniqueId={project.unique_id} hideProject />
+                    <WebhookCard webhooks={webhooks} loading={webhooksLoading} />
                 </div>
-            </Link>
-
-            <TemplateCard project={project} getCategoryColor={getCategoryColor} />
-            <WebhookCard webhooks={project.webhooks ?? []} />
+                <aside className="min-w-0">
+                    <ProjectWebsiteInfoCard
+                        project={project}
+                        website={project.website}
+                        copyToClipboard={copyToClipboard}
+                        category={project.category}
+                    />
+                </aside>
+            </div>
         </div>
     );
 };

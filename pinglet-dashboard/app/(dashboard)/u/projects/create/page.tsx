@@ -1,20 +1,25 @@
 "use client"
 
 import { useCallback, useLayoutEffect, useState } from "react"
-import { ArrowLeft, ArrowRight, Check } from "lucide-react"
+import { ArrowLeft, ArrowRight, Check, LayoutGrid } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { SectionCard } from "@/components/dashboard/section-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { Field, FormFooter } from "@/components/dashboard/form-section"
+import { PropertyList } from "@/components/dashboard/property-list"
+import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
 import Link from "next/link"
 import { db } from "@/lib/db"
-import { AllWebsitesResponse } from "@/lib/interfaces/website.interface"
+import { AllWebsitesResponse, sanitizeWebsite } from "@/lib/interfaces/website.interface"
 import { API } from "@/lib/api/handler"
 import { TemplateCategoryResponse } from "@/lib/interfaces/template-category.interface"
 import { useRouter } from "next/navigation"
+import { refreshProjectsCache, refreshWebsitesCache } from "../../_lib/cache"
 
 
 
@@ -78,9 +83,9 @@ export default function CreateProjectPage() {
                 throw new Error(data.message)
             }
 
-            if (data.result) {
-                db.putItem("projects", data.result as any)
-            }
+            // The create response is only `{ id }` — refresh the cache with full rows from GET /projects
+            // instead of writing a partial row (the projects list reads the cache first).
+            await refreshProjectsCache()
 
             toast({
                 title: "Project created successfully!",
@@ -99,15 +104,15 @@ export default function CreateProjectPage() {
 
     const loadConfig = useCallback(() => {
         db.getAllItems("websites").then(async (response) => {
-            if (response.length > 0) {
-                setWebsites(response as AllWebsitesResponse[])
+            const cached = (response as AllWebsitesResponse[]).filter((w) => w && typeof w.name === "string")
+            if (cached.length > 0) {
+                setWebsites(cached.map(sanitizeWebsite))
                 return
             }
             try {
-                const { data } = await API.getWebsites()
-                if (data.success) {
-                    setWebsites(data.result)
-                    db.bulkPutItems("websites", data.result as any)
+                const rows = await refreshWebsitesCache()
+                if (rows) {
+                    setWebsites(rows)
                 }
             } catch {}
         })
@@ -127,169 +132,198 @@ export default function CreateProjectPage() {
     useLayoutEffect(() => {
         loadConfig()
     }, [])
+    const steps = [
+        { id: 1, title: "Category", description: "What will you send?" },
+        { id: 2, title: "Details", description: "Name and website" },
+        { id: 3, title: "Review", description: "Confirm and create" },
+    ]
+    const selectedWebsiteData = websites.find((w) => String(w.id) === selectedWebsite)
+
     return (
-        <div className="space-y-6">
-            <div className="flex items-center gap-4">
-                <Link href="/u/projects">
-                    <Button variant="outline" size="sm">
-                        <ArrowLeft className="mr-2 h-4 w-4" />
-                        Back to Projects
-                    </Button>
-                </Link>
-
-            </div>
+        <div className="flex flex-col gap-6 animate-fade-up">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Create New Project</h1>
-                <p className="text-muted-foreground">Follow the steps to create your notification project</p>
+                <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
+                    <Link href="/u/projects">
+                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        Projects
+                    </Link>
+                </Button>
             </div>
+            <PageHeader
+                eyebrow="New project"
+                title="Create a project"
+                description="Pick a category, connect a website, and Pinglet generates the SDK snippet for you."
+            />
+
             {/* Progress Steps */}
-            <div className="flex items-center justify-center space-x-4 mb-8">
-                {[1, 2, 3].map((step) => (
-                    <div key={step} className="flex items-center">
-                        <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${step <= currentStep ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                                }`}
+            <ol className="panel grid grid-cols-3 divide-x overflow-hidden" aria-label="Progress">
+                {steps.map((step) => {
+                    const done = step.id < currentStep
+                    const active = step.id === currentStep
+                    return (
+                        <li
+                            key={step.id}
+                            className={cn("flex items-center gap-3 px-4 py-3", active && "bg-primary-soft/60")}
+                            aria-current={active ? "step" : undefined}
                         >
-                            {step < currentStep ? <Check className="h-4 w-4" /> : step}
-                        </div>
-                        {step < 3 && <div className={`w-16 h-0.5 ${step < currentStep ? "bg-primary" : "bg-muted"}`} />}
-                    </div>
-                ))}
-            </div>
-
-            <div className="max-h-96 overflow-y-auto">
-                {currentStep === 1 && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Step {currentStep}: Choose Template Category</CardTitle>
-                            <CardDescription>Select the category that best fits your notification needs</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {templateGroup.map((group) => (
-                                    <Card
-                                        key={group.id}
-                                        className={`cursor-pointer transition-all hover:shadow-md ${selectedGroup === group.id.toString() ? "ring-2 ring-primary" : ""
-                                            }`}
-                                        onClick={() => setSelectedGroup(String(group.id))}
-                                    >
-                                        <CardContent className="p-6 text-center">
-                                            <div className="text-4xl mb-4">{Array.from(group.name)[0]}</div>
-                                            <h3 className="font-semibold text-lg mb-2">{group.name.slice(2)}</h3>
-                                            <p className="text-sm text-muted-foreground">{group.description}</p>
-                                            <Badge className="mt-3" variant="secondary">
-                                                {group.template_count} templates
-                                            </Badge>
-                                        </CardContent>
-                                    </Card>
-                                ))}
-
+                            <span
+                                className={cn(
+                                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
+                                    done && "border-primary bg-primary text-primary-foreground",
+                                    active && "border-primary text-primary",
+                                    !done && !active && "text-muted-foreground",
+                                )}
+                            >
+                                {done ? <Check className="h-3.5 w-3.5" /> : step.id}
+                            </span>
+                            <div className="hidden min-w-0 sm:block">
+                                <div className={cn("text-sm font-medium", !active && !done && "text-muted-foreground")}>{step.title}</div>
+                                <div className="truncate text-xs text-muted-foreground">{step.description}</div>
                             </div>
-                        </CardContent>
-                    </Card>
-                )}
+                        </li>
+                    )
+                })}
+            </ol>
 
-                {/* <Card>
-                    <CardHeader>
-                        <CardTitle>Step 2: Choose Template</CardTitle>
-                        <CardDescription>Select a template from the {selectedGroupData.name} category</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {selectedGroupData.templates.map((template) => (
-                                <Card
-                                    key={template.id}
-                                    className={`cursor-pointer transition-all hover:shadow-md ${selectedTemplate === template.id ? "ring-2 ring-primary" : ""
-                                        }`}
-                                    onClick={() => setSelectedTemplate(template.id)}
-                                >
-                                    <CardContent className="p-4">
-                                        <h3 className="font-semibold mb-2">{template.name}</h3>
-                                        <p className="text-sm text-muted-foreground">{template.description}</p>
-                                    </CardContent>
-                                </Card>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card> */}
-
-                {/* Step 2: Project Details */}
-                {currentStep === 2 && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Step {currentStep}: Project Details</CardTitle>
-                            <CardDescription>Configure your project settings</CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div>
-                                <Label htmlFor="projectName">Project Name</Label>
-                                <Input
-                                    id="projectName"
-                                    placeholder="Enter project name"
-                                    value={projectName}
-                                    onChange={(e) => setProjectName(e.target.value)}
-                                />
-                            </div>
-
-                            <div>
-                                <Label htmlFor="website">Select Website</Label>
-                                <Select value={selectedWebsite} onValueChange={setSelectedWebsite}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Choose a website" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {websites.map((website) => (
-                                            <SelectItem key={website.id} value={website.id.toString()}>
-                                                <div className="flex flex-col">
-                                                    <span>{website.name}</span>
-                                                    <span className="text-xs text-muted-foreground">{website.domain}</span>
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+                <div className="min-w-0">
+                    {currentStep === 1 && (
+                        <SectionCard
+                            title="Choose a template category"
+                            description="Select the category that best fits your notification needs."
+                        >
+                            {templateGroup.length === 0 ? (
+                                <EmptyState compact icon={LayoutGrid} title="No categories available" description="Template categories are loading or unavailable." />
+                            ) : (
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3" role="radiogroup" aria-label="Template category">
+                                    {templateGroup.map((group) => {
+                                        const selected = selectedGroup === group.id.toString()
+                                        return (
+                                            <button
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={selected}
+                                                key={group.id}
+                                                className={cn(
+                                                    "panel-interactive relative flex flex-col items-start gap-3 p-4 text-left",
+                                                    selected && "border-primary ring-2 ring-primary/30",
+                                                )}
+                                                onClick={() => setSelectedGroup(String(group.id))}
+                                            >
+                                                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-xl">
+                                                    {Array.from(group.name)[0]}
+                                                </span>
+                                                <div className="space-y-1">
+                                                    <h3 className="text-sm font-semibold">{group.name.slice(2)}</h3>
+                                                    <p className="line-clamp-2 text-xs text-muted-foreground">{group.description}</p>
                                                 </div>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
-
-                {/* Step 4: Review and Create */}
-                {currentStep === 3 && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Step {currentStep}: Review and Create</CardTitle>
-                            <CardDescription>Review your project configuration before creating</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-4">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <Label className="text-sm font-medium text-muted-foreground">Project Name</Label>
-                                        <p className="text-lg font-semibold">{projectName}</p>
-                                    </div>
-                                    <div>
-                                        <Label className="text-sm font-medium text-muted-foreground">Website</Label>
-                                        <p className="text-lg font-semibold">{websites.find((w) => w.domain === selectedWebsite)?.domain}</p>
-                                    </div>
-                                    <div>
-                                        <Label className="text-sm font-medium text-muted-foreground">Template Category</Label>
-                                        <p className="text-lg font-semibold">{selectedGroupData?.name}</p>
-                                    </div>
-
+                                                <Badge variant="muted" className="numeric">
+                                                    {group.template_count} templates
+                                                </Badge>
+                                                {selected && (
+                                                    <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                                        <Check className="h-3 w-3" />
+                                                    </span>
+                                                )}
+                                            </button>
+                                        )
+                                    })}
                                 </div>
+                            )}
+                        </SectionCard>
+                    )}
 
-                                <div className="mt-6 p-4 bg-muted rounded-lg">
-                                    <h4 className="font-medium mb-2">Template Description</h4>
+                    {/* Step 2: Project Details */}
+                    {currentStep === 2 && (
+                        <SectionCard title="Project details" description="Name your project and connect it to one of your websites.">
+                            <div className="space-y-5">
+                                <Field label="Project name" htmlFor="projectName" required description="Shown in your dashboard only.">
+                                    <Input
+                                        id="projectName"
+                                        placeholder="e.g. Storefront alerts"
+                                        value={projectName}
+                                        onChange={(e) => setProjectName(e.target.value)}
+                                    />
+                                </Field>
+
+                                <Field
+                                    label="Website"
+                                    htmlFor="website"
+                                    required
+                                    description={
+                                        websites.length === 0 ? (
+                                            <>
+                                                No websites yet.{" "}
+                                                <Link href="/u/websites" className="font-medium text-primary hover:underline">
+                                                    Add a website
+                                                </Link>{" "}
+                                                first.
+                                            </>
+                                        ) : (
+                                            "The domain where the Pinglet SDK will be installed."
+                                        )
+                                    }
+                                >
+                                    <Select value={selectedWebsite} onValueChange={setSelectedWebsite}>
+                                        <SelectTrigger id="website">
+                                            <SelectValue placeholder="Choose a website" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {websites.map((website) => (
+                                                <SelectItem key={website.id} value={website.id.toString()}>
+                                                    <div className="flex flex-col">
+                                                        <span>{website.name}</span>
+                                                        <span className="font-mono text-xs text-muted-foreground">{website.domain}</span>
+                                                    </div>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                            </div>
+                        </SectionCard>
+                    )}
+
+                    {/* Step 3: Review and Create */}
+                    {currentStep === 3 && (
+                        <SectionCard title="Review and create" description="Check your project configuration before creating it.">
+                            <PropertyList
+                                items={[
+                                    { label: "Project name", value: projectName },
+                                    { label: "Website", value: selectedWebsiteData?.domain, mono: true },
+                                    { label: "Template category", value: selectedGroupData?.name },
+                                ]}
+                            />
+                            {selectedGroupData?.description && (
+                                <div className="mt-5 rounded-lg border bg-muted/40 p-4">
+                                    <div className="eyebrow mb-1.5">Category description</div>
                                     <p className="text-sm text-muted-foreground">{selectedGroupData?.description}</p>
                                 </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
+                            )}
+                        </SectionCard>
+                    )}
+                </div>
+
+                <aside className="hidden xl:block">
+                    <div className="sticky top-4">
+                        <SectionCard title="Summary" description="Updates as you go.">
+                            <PropertyList
+                                items={[
+                                    { label: "Category", value: selectedGroupData?.name },
+                                    { label: "Name", value: projectName || undefined },
+                                    { label: "Website", value: selectedWebsiteData?.domain, mono: true },
+                                ]}
+                            />
+                            <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+                                After creating, you&apos;ll get a project ID and an SDK snippet to paste into your site.
+                            </p>
+                        </SectionCard>
+                    </div>
+                </aside>
             </div>
 
             {/* Navigation Buttons */}
-            <div className="flex justify-between sticky bottom-0 bg-background px-4 py-3">
+            <FormFooter hint={`Step ${currentStep} of 3`}>
                 <Button variant="outline" onClick={handleBack} disabled={currentStep === 1}>
                     <ArrowLeft className="mr-2 h-4 w-4" />
                     Back
@@ -297,13 +331,16 @@ export default function CreateProjectPage() {
 
                 {currentStep < 3 ? (
                     <Button onClick={handleNext}>
-                        Next
+                        Continue
                         <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
                 ) : (
-                    <Button onClick={handleCreateProject}>Create Project</Button>
+                    <Button onClick={handleCreateProject}>
+                        <Check className="mr-2 h-4 w-4" />
+                        Create project
+                    </Button>
                 )}
-            </div>
+            </FormFooter>
         </div>
     )
 }

@@ -1,28 +1,27 @@
 "use client"
 
-import { useState, useCallback } from "react"
-import { Area, AreaChart, XAxis, CartesianGrid } from "recharts"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart"
+import { useState, useCallback, useId } from "react"
+import { Area, AreaChart, XAxis, YAxis, CartesianGrid } from "recharts"
+import { MousePointerClick } from "lucide-react"
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, type ChartConfig } from "@/components/ui/chart"
 import { API } from "@/lib/api/handler"
 import { fillTimeBuckets } from "@/lib/helper"
-import { Loader2 } from "lucide-react"
+import { AXIS_PROPS, AnalyticsChartCard, AreaGradient, RangeSelect } from "./chart-shell"
 
 const chartConfig = {
   clickRate: {
-    label: "Click Rate (%)",
-    color: "hsl(217, 91%, 60%)",
+    label: "Click rate (%)",
+    color: "hsl(var(--chart-1))",
   },
   dropRate: {
-    label: "Drop Rate (%)",
-    color: "hsl(25, 95%, 53%)",
+    label: "Drop rate (%)",
+    color: "hsl(var(--chart-2))",
   },
   closeRate: {
-    label: "Close Rate (%)",
-    color: "hsl(215, 20%, 65%)",
+    label: "Close rate (%)",
+    color: "hsl(var(--chart-3))",
   },
-}
+} satisfies ChartConfig
 
 interface Props {
   initialData: Array<{ time: string; clickRate: number; dropRate: number; closeRate: number }> | null
@@ -32,6 +31,7 @@ export function EngagementRatesChart({ initialData }: Props) {
   const [timeFilter, setTimeFilter] = useState("daily")
   const [rawData, setRawData] = useState(initialData ?? [])
   const [loading, setLoading] = useState(false)
+  const gid = useId().replace(/:/g, "")
 
   const data = fillTimeBuckets(rawData, timeFilter)
 
@@ -49,44 +49,31 @@ export function EngagementRatesChart({ initialData }: Props) {
   }, [])
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <div>
-          <CardTitle>Engagement Rates</CardTitle>
-          <CardDescription>Track user engagement metrics as percentages</CardDescription>
-        </div>
-        <Select value={timeFilter} onValueChange={handleFilterChange}>
-          <SelectTrigger className="w-[140px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="5min">Last 5 Minutes</SelectItem>
-            <SelectItem value="1hour">Last 1 Hour</SelectItem>
-            <SelectItem value="daily">Daily</SelectItem>
-            <SelectItem value="weekly">Weekly</SelectItem>
-            <SelectItem value="monthly">Monthly</SelectItem>
-          </SelectContent>
-        </Select>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="h-[400px] flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-        ) : data.length === 0 ? (
-          <div className="h-[400px] flex items-center justify-center text-sm text-muted-foreground">No data available</div>
-        ) : (
-          <ChartContainer config={chartConfig} className="h-[400px] w-full">
-            <AreaChart accessibilityLayer data={data} margin={{ left: 12, right: 12 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
-              <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-              <Area dataKey="clickRate" type="monotone" fill="var(--color-clickRate)" fillOpacity={0.4} stroke="var(--color-clickRate)" stackId="a" />
-              <Area dataKey="dropRate" type="monotone" fill="var(--color-dropRate)" fillOpacity={0.4} stroke="var(--color-dropRate)" stackId="b" />
-              <Area dataKey="closeRate" type="monotone" fill="var(--color-closeRate)" fillOpacity={0.4} stroke="var(--color-closeRate)" stackId="c" />
-              <ChartLegend content={<ChartLegendContent />} />
-            </AreaChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
+    <AnalyticsChartCard
+      title="Engagement rates"
+      description="Click, drop and close rates as a share of deliveries"
+      icon={MousePointerClick}
+      loading={loading}
+      empty={data.length === 0}
+      actions={<RangeSelect label="Engagement rates time range" value={timeFilter} onChange={handleFilterChange} />}
+    >
+      <ChartContainer config={chartConfig} className="aspect-auto h-full w-full">
+        <AreaChart accessibilityLayer data={data} margin={{ left: 0, right: 8, top: 8 }}>
+          <defs>
+            <AreaGradient id={`${gid}-click`} color="var(--color-clickRate)" />
+            <AreaGradient id={`${gid}-drop`} color="var(--color-dropRate)" />
+            <AreaGradient id={`${gid}-close`} color="var(--color-closeRate)" />
+          </defs>
+          <CartesianGrid vertical={false} strokeDasharray="3 3" />
+          <XAxis dataKey="time" {...AXIS_PROPS} minTickGap={24} />
+          <YAxis {...AXIS_PROPS} width={36} tickFormatter={(v) => `${v}%`} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+          <Area dataKey="clickRate" type="monotone" fill={`url(#${gid}-click)`} stroke="var(--color-clickRate)" strokeWidth={2} stackId="a" />
+          <Area dataKey="dropRate" type="monotone" fill={`url(#${gid}-drop)`} stroke="var(--color-dropRate)" strokeWidth={2} stackId="b" />
+          <Area dataKey="closeRate" type="monotone" fill={`url(#${gid}-close)`} stroke="var(--color-closeRate)" strokeWidth={2} stackId="c" />
+          <ChartLegend content={<ChartLegendContent />} />
+        </AreaChart>
+      </ChartContainer>
+    </AnalyticsChartCard>
   )
 }

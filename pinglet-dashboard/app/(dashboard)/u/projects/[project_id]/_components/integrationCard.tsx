@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import {
-
-    BarChart3
-} from 'lucide-react';
+import { Code2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/dashboard/section-card';
 import { ProjectDetailsResponse } from '@/lib/interfaces/project.interface';
 import { __config } from '@/constants/config';
 import EditorTabs from './editorTabs';
 
 
-export const TemplateCard = ({ project, getCategoryColor }: { project: ProjectDetailsResponse, getCategoryColor: (category: string) => void }) => {
+export const TemplateCard = ({ project }: { project: ProjectDetailsResponse }) => {
     const [copiedItems, setCopiedItems] = useState<string[]>([]);
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const copyToClipboard = (text: string, type: string) => {
@@ -27,7 +26,7 @@ export const TemplateCard = ({ project, getCategoryColor }: { project: ProjectDe
             id: 'project-v.0.0.2',
             title: 'Latest Version of Pinglet Default Notifications (Recommended)',
             description: 'All Features and Customization are supported',
-            icon: <BarChart3 className="w-5 h-5 text-blue-600" />,
+            
             category: project.category.name,
             code: `<!-- Pinglet Default Notifications v0.0.2 -->
     <script
@@ -48,40 +47,21 @@ export const TemplateCard = ({ project, getCategoryColor }: { project: ProjectDe
 
 
     return (
-        <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm">
-            {
-                templates.map((template) => (
-                    <div className="p-6" key={template.id}>
-                        {/* Header */}
-                        <div className="flex items-start justify-between mb-5 gap-4">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/15">
-                                    {template.icon}
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-bold text-foreground mb-0.5">
-                                        {template.title}
-                                    </h3>
-                                    <p className="text-sm text-muted-foreground">
-                                        {template.description}
-                                    </p>
-                                </div>
-                            </div>
-                            <div className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold border shrink-0 ${getCategoryColor(template.category)}`}>
-                                {template.category}
-                            </div>
-                        </div>
-                        <EditorTabs
-                            project={project}
-                            id={template.id}
-                            copyToClipboard={copyToClipboard} code={template.code} copiedItems={copiedItems} />
-
-
-                    </div>
-                ))
-
-            }
-
-        </div>
+        <>
+            {templates.map((template) => (
+                <SectionCard
+                    key={template.id}
+                    icon={Code2}
+                    title="Install the SDK"
+                    description="Paste this snippet before the closing </body> tag of your site. All features and customization are supported."
+                    actions={<Badge variant="soft">{template.category}</Badge>}
+                >
+                    <EditorTabs
+                        project={project}
+                        id={template.id}
+                        copyToClipboard={copyToClipboard} code={template.code} copiedItems={copiedItems} />
+                </SectionCard>
+            ))}
+        </>
     )
 }

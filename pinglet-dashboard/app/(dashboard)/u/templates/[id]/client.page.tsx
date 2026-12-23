@@ -4,7 +4,9 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 
-import { ArrowLeft, Sparkles, Loader2 } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
+import { PageHeader } from "@/components/dashboard/page-header"
 import { API } from "@/lib/api/handler"
 
 import { useToast } from "@/hooks/use-toast"
@@ -132,10 +134,20 @@ export function EditTemplatePage({ data }: { data: TemplateResponse }) {
 
     if (isLoading) {
         return (
-            <div className="h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-muted/20">
-                <div className="text-center">
-                    <Loader2 className="w-12 h-12 text-primary animate-spin mx-auto mb-4" />
-                    <p className="text-sm text-muted-foreground">Loading template...</p>
+            <div className="flex flex-col gap-6" aria-busy="true">
+                <div className="space-y-2">
+                    <Skeleton className="h-3 w-20" />
+                    <Skeleton className="h-7 w-56" />
+                    <Skeleton className="h-4 w-72" />
+                </div>
+                <div className="panel flex min-h-[640px] overflow-hidden">
+                    <div className="hidden w-80 space-y-4 border-r p-5 lg:block">
+                        <Skeleton className="h-4 w-24" />
+                        <Skeleton className="h-9 w-full rounded-lg" />
+                        <Skeleton className="h-24 w-full rounded-lg" />
+                        <Skeleton className="h-9 w-full rounded-lg" />
+                    </div>
+                    <Skeleton className="m-5 flex-1 rounded-lg" />
                 </div>
             </div>
         )
@@ -172,42 +184,29 @@ export function EditTemplatePage({ data }: { data: TemplateResponse }) {
                 }}
                 onChangeDetected={setHasChanges}
             />
-            <div className="h-screen flex flex-col bg-gradient-to-br from-background via-background to-muted/20">
-                {/* Header */}
-                <div className="border-b border-border/50 bg-background/80 backdrop-blur-xl">
-                    <div className="px-6 py-4">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => router.push("/u/templates")}
-                                    className="rounded-xl hover:bg-primary/10 transition-all duration-200"
-                                >
-                                    <ArrowLeft className="w-5 h-5" />
-                                </Button>
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10">
-                                        <Sparkles className="w-6 h-6 text-primary" />
-                                    </div>
-                                    <div>
-                                        <h1 className="text-2xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
-                                            Edit Template
-                                        </h1>
-                                        <p className="text-sm text-muted-foreground">
-                                            Update your template design and code
-                                        </p>
-                                    </div>
-                                </div>
-
-                            </div>
+            <div className="flex flex-col gap-6">
+                <PageHeader
+                    eyebrow="Templates"
+                    title={templateData.name || "Edit template"}
+                    description={
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                            Update your template design and code
+                            <span className="font-mono text-xs">#{templateData.id}</span>
+                        </span>
+                    }
+                    actions={
+                        <>
+                            <Button variant="outline" size="sm" onClick={() => router.push("/u/templates")}>
+                                <ArrowLeft className="mr-2 h-4 w-4" />
+                                Back
+                            </Button>
                             <FormatCode />
-                        </div>
-                    </div>
-                </div>
+                        </>
+                    }
+                />
 
                 {/* Main Content - Split Layout */}
-                <div className="flex-1 flex overflow-hidden">
+                <div className="panel flex min-h-[640px] flex-col overflow-hidden lg:flex-row">
                     {/* Left Side - Form */}
                     <TemplateForm
                         onSave={handleUpdate}
@@ -218,7 +217,7 @@ export function EditTemplatePage({ data }: { data: TemplateResponse }) {
                     />
 
                     {/* Right Side - Code Renderer */}
-                    <div className="flex-1 overflow-hidden">
+                    <div className="min-w-0 flex-1 overflow-hidden">
                         <div className="h-full">
                             <SandpackLayout>
                                 <SandpackCodeEditor

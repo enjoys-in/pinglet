@@ -1,56 +1,71 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useState, useEffect, useId } from "react"
+import Link from "next/link"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, LineChart, Line, Area, AreaChart } from "recharts"
-import { Bell, Users, Globe, TrendingUp, TrendingDown, MapPin, Monitor, Clock, ArrowUpRight, ArrowDownRight, Minus, Activity, FolderOpen } from "lucide-react"
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import { XAxis, YAxis, CartesianGrid, LineChart, Line, Area, AreaChart } from "recharts"
+import {
+  Bell,
+  Users,
+  Globe,
+  TrendingUp,
+  TrendingDown,
+  MapPin,
+  Monitor,
+  Activity,
+  FolderOpen,
+  XCircle,
+  MousePointerClick,
+  Plus,
+  Check,
+  ArrowRight,
+  Code2,
+  Send,
+  BarChart3,
+  UserPlus,
+  Rocket,
+} from "lucide-react"
 import { type LucideIcon } from "lucide-react"
 import { fillTimeBuckets } from "@/lib/helper"
 import { API } from "@/lib/api/handler"
-
-const cardGradients = [
-  "from-violet-500/10 to-purple-500/10 dark:from-violet-500/20 dark:to-purple-500/20",
-  "from-blue-500/10 to-cyan-500/10 dark:from-blue-500/20 dark:to-cyan-500/20",
-  "from-emerald-500/10 to-green-500/10 dark:from-emerald-500/20 dark:to-green-500/20",
-  "from-amber-500/10 to-orange-500/10 dark:from-amber-500/20 dark:to-orange-500/20",
-  "from-rose-500/10 to-pink-500/10 dark:from-rose-500/20 dark:to-pink-500/20",
-  "from-red-500/10 to-rose-500/10 dark:from-red-500/20 dark:to-rose-500/20",
-  "from-indigo-500/10 to-blue-500/10 dark:from-indigo-500/20 dark:to-blue-500/20",
-  "from-teal-500/10 to-emerald-500/10 dark:from-teal-500/20 dark:to-emerald-500/20",
-  "from-purple-500/10 to-fuchsia-500/10 dark:from-purple-500/20 dark:to-fuchsia-500/20",
-]
-
-const iconColors = [
-  "text-violet-500",
-  "text-blue-500",
-  "text-emerald-500",
-  "text-amber-500",
-  "text-rose-500",
-  "text-red-500",
-  "text-indigo-500",
-  "text-teal-500",
-  "text-purple-500",
-]
+import type { RecentNotification } from "@/lib/interfaces/notifications.interface"
+import { useAuthStore } from "@/store/auth.store"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { StatCard } from "@/components/dashboard/stat-card"
+import { ChartCard, SectionCard } from "@/components/dashboard/section-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { cn } from "@/lib/utils"
+import { RecentNotificationsCard } from "./recent-notifications-card"
+import { purgeMalformedCacheRows } from "../../_lib/cache"
 
 interface StatConfig {
   key: string
   title: string
   icon: LucideIcon
   format?: (v: number) => string
+  tone?: "primary" | "success" | "warning" | "info" | "destructive" | "neutral"
+  /** Lower is better: flips delta colors. */
+  invert?: boolean
 }
 
-const statConfigs: StatConfig[] = [
-  { key: "total_requests", title: "Total Requests", icon: Activity },
-  { key: "notifications_sent", title: "Notifications Sent", icon: Bell, format: (v) => v.toLocaleString() },
-  { key: "click_rate", title: "Click Rate", icon: TrendingUp, format: (v) => v + "%" },
-  { key: "drop_rate", title: "Drop Rate", icon: TrendingDown, format: (v) => v + "%" },
-  { key: "closed", title: "Closed", icon: Bell },
-  { key: "failed", title: "Failed", icon: Bell },
-  { key: "total_websites", title: "Total Websites", icon: Globe },
-  { key: "total_projects", title: "Total Projects", icon: FolderOpen },
-  { key: "subscribed_users", title: "Subscribed Users", icon: Users, format: (v) => v.toLocaleString() },
+/** Headline KPIs (top row). */
+const primaryStats: StatConfig[] = [
+  { key: "notifications_sent", title: "Notifications sent", icon: Bell, format: (v) => v.toLocaleString(), tone: "primary" },
+  { key: "subscribed_users", title: "Subscribed users", icon: Users, format: (v) => v.toLocaleString(), tone: "info" },
+  { key: "click_rate", title: "Click rate", icon: MousePointerClick, format: (v) => v + "%", tone: "success" },
+  { key: "total_requests", title: "Total requests", icon: Activity, format: (v) => Number(v).toLocaleString(), tone: "neutral" },
+]
+
+/** Secondary metrics (compact strip). */
+const secondaryStats: StatConfig[] = [
+  { key: "drop_rate", title: "Drop rate", icon: TrendingDown, format: (v) => v + "%", invert: true },
+  { key: "closed", title: "Closed", icon: XCircle, invert: true },
+  { key: "failed", title: "Failed", icon: Bell, invert: true },
+  { key: "total_websites", title: "Websites", icon: Globe },
+  { key: "total_projects", title: "Projects", icon: FolderOpen },
 ]
 
 interface Subscriber {
@@ -69,19 +84,60 @@ interface DashboardData {
   notificationChart: Array<{ name: string; sent: number; failed: number }>
   ratesChart: Array<{ name: string; clickRate: number; dropRate: number }>
   subscribers: Subscriber[]
+  recentNotifications?: RecentNotification[] | null
 }
 
-function getTrend(change: string): "up" | "down" | "neutral" {
-  const trimmed = change.replace(/[^\d.-]/g, "")
-  const num = parseFloat(trimmed)
-  if (isNaN(num) || num === 0) return "neutral"
-  return change.startsWith("-") ? "down" : "up"
+/** "+12.5%" / "-3%" / "0%" → number, or null when unparsable. */
+function parseChange(change: unknown): number | null {
+  const num = parseFloat(String(change ?? "").replace(/[^\d.-]/g, ""))
+  return Number.isFinite(num) ? num : null
+}
+
+const notificationChartConfig = {
+  sent: { label: "Sent", color: "hsl(var(--chart-1))" },
+  failed: { label: "Failed", color: "hsl(var(--chart-5))" },
+} satisfies ChartConfig
+
+const ratesChartConfig = {
+  clickRate: { label: "Click rate", color: "hsl(var(--chart-3))" },
+  dropRate: { label: "Drop rate", color: "hsl(var(--chart-4))" },
+} satisfies ChartConfig
+
+function ChartLegendRow({ config }: { config: ChartConfig }) {
+  return (
+    <div className="flex items-center gap-4">
+      {Object.entries(config).map(([key, item]) => (
+        <span key={key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="h-2 w-2 rounded-[3px]" style={{ background: item.color }} />
+          {item.label}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function greetingFor(date: Date) {
+  const h = date.getHours()
+  if (h < 12) return "Good morning"
+  if (h < 18) return "Good afternoon"
+  return "Good evening"
 }
 
 export default function DashboardClient({ initialData }: { initialData: DashboardData }) {
-  const { stats, notificationChart: rawNotifChart, ratesChart: rawRatesChart, subscribers } = initialData
+  const { stats, notificationChart: rawNotifChart, ratesChart: rawRatesChart, recentNotifications } = initialData
+  const subscribers = Array.isArray(initialData.subscribers) ? initialData.subscribers : []
+  const totalSubscribers = Number(stats?.subscribed_users ?? subscribers.length) || 0
+  const user = useAuthStore((s) => s.user)
+  const gid = useId().replace(/:/g, "")
 
   const [onlineCount, setOnlineCount] = useState<number | null>(null)
+  // Computed after mount so server and client markup match.
+  const [greeting, setGreeting] = useState("Welcome back")
+
+  useEffect(() => { setGreeting(greetingFor(new Date())) }, [])
+
+  // One-time cleanup of partial rows that older builds wrote into the IndexedDB caches.
+  useEffect(() => { purgeMalformedCacheRows() }, [])
 
   useEffect(() => {
     let mounted = true
@@ -91,7 +147,7 @@ export default function DashboardClient({ initialData }: { initialData: Dashboar
         if (mounted) {
           const data = res.data?.result
           const total = Array.isArray(data)
-            ? data.reduce((sum: number, p: any) => sum + (p.online_count ?? 0), 0)
+            ? data.reduce((sum: number, p: any) => sum + (Number(p.online) || 0), 0)
             : (data?.total_online ?? null)
           setOnlineCount(total)
         }
@@ -103,237 +159,335 @@ export default function DashboardClient({ initialData }: { initialData: Dashboar
   }, [])
 
   // Fill missing time buckets for weekly charts
-  const notificationChart = fillTimeBuckets(rawNotifChart, "weekly", "name")
-  const ratesChart = fillTimeBuckets(rawRatesChart, "weekly", "name")
+  const notificationChart = fillTimeBuckets(Array.isArray(rawNotifChart) ? rawNotifChart : [], "weekly", "name")
+  const ratesChart = fillTimeBuckets(Array.isArray(rawRatesChart) ? rawRatesChart : [], "weekly", "name")
+  const hasNotificationData = notificationChart.some((d) => Number(d.sent) > 0 || Number(d.failed) > 0)
+  const hasRatesData = ratesChart.some((d) => Number(d.clickRate) > 0 || Number(d.dropRate) > 0)
+  const weekSent = notificationChart.reduce((sum, d) => sum + (Number(d.sent) || 0), 0)
 
-  const statsData = statConfigs.map((cfg) => {
+  const toStat = (cfg: StatConfig) => {
     const value = stats?.[cfg.key] ?? 0
     const change = stats?.[cfg.key + "_change"] ?? "0%"
-    const trend = getTrend(typeof change === "string" ? change : String(change))
     return {
       ...cfg,
       value: cfg.format ? cfg.format(value) : String(value),
-      change,
-      trend,
+      delta: stats ? parseChange(change) : null,
     }
-  })
+  }
+  const primary = primaryStats.map(toStat)
+  const secondary = secondaryStats.map(toStat)
+
+  // Getting started: derived from the stats this page already loads.
+  const showOnboarding = !!stats && Number(stats.total_projects ?? 0) === 0
+  const checklist = [
+    {
+      done: Number(stats?.total_websites ?? 0) > 0,
+      title: "Add your website",
+      description: "Register the domain where notifications will appear.",
+      href: "/u/websites",
+      cta: "Add website",
+      icon: Globe,
+    },
+    {
+      done: Number(stats?.total_projects ?? 0) > 0,
+      title: "Create a project",
+      description: "A project connects a website to Pinglet and holds its settings.",
+      href: "/u/projects/create",
+      cta: "Create project",
+      icon: FolderOpen,
+    },
+    {
+      done: totalSubscribers > 0,
+      title: "Install the SDK",
+      description: "Paste the snippet from your project page into your site.",
+      href: "/docs",
+      cta: "Read the docs",
+      icon: Code2,
+    },
+    {
+      done: Number(stats?.notifications_sent ?? 0) > 0,
+      title: "Send your first notification",
+      description: "Compose an in-page or push notification and preview it live.",
+      href: "/u/notifications/create",
+      cta: "Compose",
+      icon: Send,
+    },
+  ]
+  const doneCount = checklist.filter((c) => c.done).length
+  const firstName = user?.first_name?.trim()
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">Overview of your notification analytics and performance</p>
-        </div>
-        {onlineCount !== null && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">{onlineCount} online now</span>
-          </div>
-        )}
-      </div>
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <PageHeader
+        eyebrow="Overview"
+        title={firstName ? `${greeting}, ${firstName}` : greeting}
+        description="Delivery, engagement and audience across all of your projects."
+        actions={
+          <>
+            <div
+              className="flex h-9 items-center gap-2.5 rounded-lg border bg-card px-3 shadow-xs"
+              role="status"
+              aria-live="polite"
+              aria-label={onlineCount === null ? "Live visitors loading" : `${onlineCount} visitors online now`}
+            >
+              {onlineCount !== null ? <span className="live-dot" aria-hidden /> : <span className="h-2 w-2 rounded-full bg-muted-foreground/40" aria-hidden />}
+              <span className="numeric text-sm font-semibold">{onlineCount === null ? "—" : onlineCount.toLocaleString()}</span>
+              <span className="text-xs text-muted-foreground">online now</span>
+            </div>
+            <Button asChild>
+              <Link href="/u/notifications/create">
+                <Plus className="h-4 w-4" />
+                New notification
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 stagger-children">
-        {statsData.map((stat, index) => (
-          <Card key={stat.key} className={`glass-card card-shadow hover-lift overflow-hidden bg-gradient-to-br ${cardGradients[index % cardGradients.length]} border-border/40`}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 pt-4 px-4">
-              <CardTitle className="text-xs font-medium text-muted-foreground">{stat.title}</CardTitle>
-              <div className={`p-1.5 rounded-md bg-background/60 ${iconColors[index % iconColors.length]}`}>
-                <stat.icon className="h-3.5 w-3.5" />
+      {showOnboarding && (
+        <section className="panel overflow-hidden" aria-labelledby="getting-started-title">
+          <div className="flex flex-col gap-3 border-b bg-primary-soft/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <Rocket className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 id="getting-started-title" className="text-[15px] font-semibold tracking-tight">Get started with Pinglet</h2>
+                <p className="text-[13px] text-muted-foreground">Four steps to your first real-time notification.</p>
               </div>
-            </CardHeader>
-            <CardContent className="px-4 pb-4">
-              <div className="text-xl font-bold tracking-tight">{stat.value}</div>
-              <div className="flex items-center gap-1 mt-1">
-                {stat.trend === "up" ? (
-                  <ArrowUpRight className="h-3 w-3 text-emerald-500" />
-                ) : stat.trend === "down" ? (
-                  <ArrowDownRight className="h-3 w-3 text-rose-500" />
-                ) : (
-                  <Minus className="h-3 w-3 text-muted-foreground" />
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="numeric text-xs font-medium text-muted-foreground">{doneCount} of {checklist.length} done</span>
+              <div className="h-1.5 w-28 overflow-hidden rounded-full bg-muted" aria-hidden>
+                <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(doneCount / checklist.length) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+          <ol className="grid divide-y md:grid-cols-2 md:divide-y-0 xl:grid-cols-4 xl:divide-x">
+            {checklist.map((step, i) => (
+              <li key={step.title} className={cn("flex flex-col gap-3 p-5", i >= 2 && "md:border-t xl:border-t-0", i % 2 === 1 && "md:border-l xl:border-l-0")}>
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={cn(
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
+                      step.done ? "border-success bg-success text-success-foreground" : "bg-card text-muted-foreground",
+                    )}
+                    aria-hidden
+                  >
+                    {step.done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                  </span>
+                  <span className={cn("text-sm font-medium", step.done && "text-muted-foreground line-through decoration-muted-foreground/40")}>
+                    {step.title}
+                  </span>
+                  <span className="sr-only">{step.done ? "(completed)" : "(to do)"}</span>
+                </div>
+                <p className="text-[13px] leading-relaxed text-muted-foreground">{step.description}</p>
+                {!step.done && (
+                  <Button asChild variant="outline" size="sm" className="mt-auto w-fit">
+                    <Link href={step.href}>
+                      <step.icon className="h-3.5 w-3.5" />
+                      {step.cta}
+                    </Link>
+                  </Button>
                 )}
-                <span className={`text-xs font-medium ${
-                  stat.trend === "up" ? "text-emerald-500" : stat.trend === "down" ? "text-rose-500" : "text-muted-foreground"
-                }`}>
-                  {stat.change}
-                </span>
-                <span className="text-[10px] text-muted-foreground">vs last month</span>
-              </div>
-            </CardContent>
-          </Card>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {/* KPI row */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {primary.map((stat) => (
+          <StatCard
+            key={stat.key}
+            label={stat.title}
+            value={stat.value}
+            icon={stat.icon}
+            tone={stat.tone}
+            delta={stat.delta}
+            invertDelta={stat.invert}
+            hint="vs last month"
+          />
         ))}
       </div>
 
-      {/* Charts Section */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Notifications Chart */}
-        <Card className="glass-card card-shadow border-border/40">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold">Notifications Overview</CardTitle>
-                <CardDescription className="text-xs">Sent vs failed this week</CardDescription>
-              </div>
-              <Badge variant="outline" className="text-xs font-normal">Weekly</Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="pt-0">
-            {notificationChart.length > 0 ? (
-              <ResponsiveContainer width="100%" height={240}>
-                <AreaChart data={notificationChart}>
-                  <defs>
-                    <linearGradient id="sentGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(262, 83%, 58%)" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="hsl(262, 83%, 58%)" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="failedGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(0, 84%, 60%)" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="hsl(0, 84%, 60%)" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.5} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
-                  <RechartsTooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                      boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-                    }}
-                  />
-                  <Area type="monotone" dataKey="sent" stroke="hsl(262, 83%, 58%)" strokeWidth={2} fill="url(#sentGradient)" />
-                  <Area type="monotone" dataKey="failed" stroke="hsl(0, 84%, 60%)" strokeWidth={2} fill="url(#failedGradient)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-[240px] flex items-center justify-center text-sm text-muted-foreground">No data available</div>
-            )}
-            <div className="flex items-center justify-center gap-6 mt-2">
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-primary" />
-                <span className="text-xs text-muted-foreground">Sent</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-destructive" />
-                <span className="text-xs text-muted-foreground">Failed</span>
+      {/* Secondary metrics strip */}
+      <div className="panel grid grid-cols-2 gap-px overflow-hidden bg-border sm:grid-cols-3 lg:grid-cols-5">
+        {secondary.map((stat, i) => {
+          const good = stat.delta === null ? null : stat.invert ? stat.delta <= 0 : stat.delta >= 0
+          return (
+            <div key={stat.key} className={cn("flex items-center gap-3 bg-card px-4 py-3", i === secondary.length - 1 && "col-span-2 lg:col-span-1")}>
+              <stat.icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0">
+                <div className="text-xs text-muted-foreground">{stat.title}</div>
+                <div className="flex items-baseline gap-2">
+                  <span className="numeric text-base font-semibold">{stat.value}</span>
+                  {stat.delta !== null && stat.delta !== 0 && (
+                    <span className={cn("numeric text-[11px] font-medium", good ? "text-success" : "text-destructive")}>
+                      {stat.delta > 0 ? "+" : ""}
+                      {stat.delta}%
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Rate Chart */}
-        <Card className="glass-card card-shadow border-border/40">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold">Click & Drop Rate</CardTitle>
-                <CardDescription className="text-xs">Performance trends this week</CardDescription>
-              </div>
-              <Badge variant="outline" className="text-xs font-normal">Weekly</Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="pt-0">
-            {ratesChart.length > 0 ? (
-              <ResponsiveContainer width="100%" height={240}>
-                <LineChart data={ratesChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.5} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" tickLine={false} axisLine={false} />
-                  <RechartsTooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                      boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-                    }}
-                  />
-                  <Line type="monotone" dataKey="clickRate" stroke="hsl(142, 71%, 45%)" strokeWidth={2} dot={{ fill: "hsl(142, 71%, 45%)", r: 3 }} activeDot={{ r: 5 }} />
-                  <Line type="monotone" dataKey="dropRate" stroke="hsl(38, 92%, 50%)" strokeWidth={2} dot={{ fill: "hsl(38, 92%, 50%)", r: 3 }} activeDot={{ r: 5 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-[240px] flex items-center justify-center text-sm text-muted-foreground">No data available</div>
-            )}
-            <div className="flex items-center justify-center gap-6 mt-2">
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span className="text-xs text-muted-foreground">Click Rate</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
-                <span className="text-xs text-muted-foreground">Drop Rate</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+          )
+        })}
       </div>
 
-      {/* Subscribers Table */}
-      <Card className="glass-card card-shadow border-border/40">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-sm font-semibold">Recent Subscribers</CardTitle>
-              <CardDescription className="text-xs">Manage your notification subscribers</CardDescription>
+      {/* Charts */}
+      <div className="grid gap-6 xl:grid-cols-3">
+        <ChartCard
+          className="xl:col-span-2"
+          icon={BarChart3}
+          title="Notifications overview"
+          description={hasNotificationData ? `${weekSent.toLocaleString()} sent this week · sent vs failed` : "Sent vs failed this week"}
+          actions={
+            <>
+              {hasNotificationData && <ChartLegendRow config={notificationChartConfig} />}
+              <Badge variant="muted">Weekly</Badge>
+            </>
+          }
+        >
+          {hasNotificationData ? (
+            <ChartContainer config={notificationChartConfig} className="aspect-auto h-[260px] w-full">
+              <AreaChart accessibilityLayer data={notificationChart} margin={{ left: 0, right: 8, top: 8 }}>
+                <defs>
+                  <linearGradient id={`${gid}-sent`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--color-sent)" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="var(--color-sent)" stopOpacity={0.02} />
+                  </linearGradient>
+                  <linearGradient id={`${gid}-failed`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--color-failed)" stopOpacity={0.22} />
+                    <stop offset="100%" stopColor="var(--color-failed)" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} tickMargin={8} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} width={36} allowDecimals={false} />
+                <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+                <Area type="monotone" dataKey="sent" stroke="var(--color-sent)" strokeWidth={2} fill={`url(#${gid}-sent)`} />
+                <Area type="monotone" dataKey="failed" stroke="var(--color-failed)" strokeWidth={2} fill={`url(#${gid}-failed)`} />
+              </AreaChart>
+            </ChartContainer>
+          ) : (
+            <div className="flex h-[260px] items-center justify-center">
+              <EmptyState
+                compact
+                icon={BarChart3}
+                title="No notifications this week"
+                description="Sent and failed deliveries will chart here once you start sending."
+                action={
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/u/notifications/create">Send a notification</Link>
+                  </Button>
+                }
+              />
             </div>
-            <Badge variant="secondary" className="text-xs">{subscribers.length} subscribers</Badge>
-          </div>
-        </CardHeader>
-        <CardContent>
+          )}
+        </ChartCard>
+
+        <ChartCard
+          icon={TrendingUp}
+          title="Click & drop rate"
+          description="Engagement trend this week"
+          actions={<Badge variant="muted">Weekly</Badge>}
+        >
+          {hasRatesData ? (
+            <>
+              <ChartContainer config={ratesChartConfig} className="aspect-auto h-[232px] w-full">
+                <LineChart accessibilityLayer data={ratesChart} margin={{ left: 0, right: 8, top: 8 }}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis dataKey="name" tickLine={false} axisLine={false} tickMargin={8} />
+                  <YAxis tickLine={false} axisLine={false} tickMargin={8} width={32} />
+                  <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" />} />
+                  <Line type="monotone" dataKey="clickRate" stroke="var(--color-clickRate)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="dropRate" stroke="var(--color-dropRate)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                </LineChart>
+              </ChartContainer>
+              <div className="mt-3 flex justify-center">
+                <ChartLegendRow config={ratesChartConfig} />
+              </div>
+            </>
+          ) : (
+            <div className="flex h-[260px] items-center justify-center">
+              <EmptyState compact icon={TrendingUp} title="No engagement yet" description="Click and drop rates appear after your first deliveries." />
+            </div>
+          )}
+        </ChartCard>
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        {/* Subscribers table */}
+        <SectionCard
+          className="xl:col-span-2"
+          icon={UserPlus}
+          title="Recent subscribers"
+          description={subscribers.length > 0 ? `Latest ${subscribers.length} of your notification subscribers` : "People who opted in to your notifications"}
+          actions={<Badge variant="soft" className="numeric">{totalSubscribers.toLocaleString()} total</Badge>}
+          flush
+        >
           {subscribers.length > 0 ? (
             <Table>
               <TableHeader>
-                <TableRow className="hover:bg-transparent border-border/40">
-                  <TableHead className="text-xs font-medium">Subscriber ID</TableHead>
-                  <TableHead className="text-xs font-medium">Device</TableHead>
-                  <TableHead className="text-xs font-medium">Country</TableHead>
-                  <TableHead className="text-xs font-medium">Browser</TableHead>
-                  <TableHead className="text-xs font-medium text-right">Notifications</TableHead>
-                  <TableHead className="text-xs font-medium">Subscribed</TableHead>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-5">Subscriber</TableHead>
+                  <TableHead>Device</TableHead>
+                  <TableHead>Country</TableHead>
+                  <TableHead>Browser</TableHead>
+                  <TableHead className="text-right">Notifications</TableHead>
+                  <TableHead className="pr-5">Subscribed</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {subscribers.map((subscriber) => (
-                  <TableRow key={subscriber.id} className="border-border/30 hover:bg-muted/40 transition-colors">
-                    <TableCell className="font-mono text-xs font-medium text-primary">{subscriber.id}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <Monitor className="h-3.5 w-3.5 text-muted-foreground" />
-                        <Badge variant="outline" className="text-[10px] font-normal">{subscriber.deviceType}</Badge>
-                      </div>
+                  <TableRow key={subscriber.id}>
+                    <TableCell className="max-w-[160px] truncate pl-5 font-mono text-xs" title={subscriber.id}>
+                      {subscriber.id}
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span className="text-xs">{subscriber.country}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs">{subscriber.browser}</TableCell>
-                    <TableCell className="text-right">
-                      <Badge variant="secondary" className="text-[10px] font-medium">{subscriber.notificationsSent}</Badge>
+                      <span className="inline-flex items-center gap-1.5 text-xs">
+                        <Monitor className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                        {subscriber.deviceType || "—"}
+                      </span>
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span className="text-xs text-muted-foreground">{subscriber.createdOn}</span>
-                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-xs">
+                        <MapPin className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                        {subscriber.country || "—"}
+                      </span>
                     </TableCell>
+                    <TableCell className="text-xs">{subscriber.browser || "—"}</TableCell>
+                    <TableCell className="numeric text-right text-xs font-medium">
+                      {Number(subscriber.notificationsSent || 0).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="numeric whitespace-nowrap pr-5 text-xs text-muted-foreground">{subscriber.createdOn}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           ) : (
-            <div className="py-8 text-center text-sm text-muted-foreground">No subscribers yet</div>
+            <EmptyState
+              compact
+              icon={Users}
+              title="No subscribers yet"
+              description="Install the SDK on your site and visitors who opt in will show up here."
+              action={
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/u/projects">
+                    View projects
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              }
+            />
           )}
-        </CardContent>
-      </Card>
+        </SectionCard>
+
+        {/* Recent notifications */}
+        <RecentNotificationsCard initialItems={recentNotifications ?? undefined} />
+      </div>
     </div>
   )
 }

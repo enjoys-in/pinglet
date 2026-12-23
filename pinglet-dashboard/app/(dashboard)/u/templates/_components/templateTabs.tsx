@@ -4,15 +4,16 @@ import { useTemplateStore } from "@/store/template.store"
 import { TemplateCard } from "./templateCard"
 import { CustomCodeRenderer } from "./customCodeRenderer"
 import { TemplateCategoryResponse } from "@/lib/interfaces/template-category.interface"
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { db } from "@/lib/db"
 import { TemplateResponse } from "@/lib/interfaces/templates.interface"
 import { API } from "@/lib/api/handler"
 import { toast } from "@/hooks/use-toast"
-import { Folder, Palette, Code, Sparkles, Loader2, Plus } from "lucide-react"
+import { Folder, Palette, Code, Plus, type LucideIcon } from "lucide-react"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { Skeleton } from "@/components/ui/skeleton"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 
 interface TemplateTabsProps {
   templateGroups: TemplateCategoryResponse[]
@@ -100,12 +101,11 @@ export function TemplateTabs({ templateGroups }: TemplateTabsProps) {
 
   if (!selectedCategoryId) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8">
-        <EmptyState
+      <div className="flex h-full items-center justify-center p-6">
+        <TemplatesEmpty
           icon={Folder}
-          title="Select a Category"
+          title="Select a category"
           message="Choose a template category from the sidebar to get started."
-          gradient="from-blue-500/20 to-cyan-500/20"
         />
       </div>
     )
@@ -116,103 +116,91 @@ export function TemplateTabs({ templateGroups }: TemplateTabsProps) {
 
   if (!selectedCategory) {
     return (
-      <div className="flex-1 flex items-center justify-center p-8">
-        <EmptyState
+      <div className="flex h-full items-center justify-center p-6">
+        <TemplatesEmpty
           icon={Folder}
-          title="Category Not Found"
+          title="Category not found"
           message="The selected category could not be loaded."
-          gradient="from-red-500/20 to-orange-500/20"
         />
       </div>
     )
   }
 
+  const sectionHeading = (title: React.ReactNode, description?: React.ReactNode, count?: number) => (
+    <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="space-y-1">
+        <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
+        {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {typeof count === "number" && (
+        <span className="numeric text-xs text-muted-foreground">
+          {count} {count === 1 ? "template" : "templates"}
+        </span>
+      )}
+    </div>
+  )
+
   const renderTabContent = () => {
     switch (activeTab) {
       case "default":
         return (
-          <div className="space-y-8 p-8">
-            {/* Category Header */}
-            <div className="text-center max-w-3xl mx-auto">
-              <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 mb-4">
-                <Sparkles className="w-8 h-8 text-primary" />
-              </div>
-              <h1 className="text-4xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent mb-3">
-                {selectedCategory.name}
-              </h1>
-              <p className="text-lg text-muted-foreground leading-relaxed">
-                {selectedCategory.description}
-              </p>
-            </div>
+          <div className="space-y-6 p-5 lg:p-6">
+            {sectionHeading(selectedCategory.name, selectedCategory.description, templates[selectedCategoryId]?.length)}
 
-            {/* Templates Grid */}
-            {isLoading ? (
-              <div className="flex items-center justify-center py-20">
-                <div className="text-center">
-                  <Loader2 className="w-12 h-12 text-primary animate-spin mx-auto mb-4" />
-                  <p className="text-sm text-muted-foreground">Loading templates...</p>
-                </div>
+            {isLoading && !(templates[selectedCategoryId]?.length > 0) ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-busy="true">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="overflow-hidden rounded-xl border bg-card">
+                    <Skeleton className="h-40 w-full rounded-none" />
+                    <div className="space-y-2 p-4">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-4/5" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : templates[selectedCategoryId]?.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {templates[selectedCategoryId]?.map(template => (
                   <TemplateCard key={template.id} template={template} />
                 ))}
               </div>
             ) : (
-              <div className="flex items-center justify-center py-20">
-                <EmptyState
-                  icon={Palette}
-                  title={`No templates in ${selectedCategory.name}`}
-                  message="Check back later for new templates."
-                  gradient="from-purple-500/20 to-pink-500/20"
-                />
-              </div>
+              <TemplatesEmpty
+                icon={Palette}
+                title={`No templates in ${selectedCategory.name}`}
+                message="Check back later for new templates, or create your own."
+              />
             )}
           </div>
         )
 
       case "variants":
         return selectedTemplate ? (
-          <div className="space-y-8 p-8">
-            {/* Variants Header */}
-            <div className="text-center max-w-3xl mx-auto">
-              <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-gradient-to-br from-purple-500/20 to-pink-500/10 mb-4">
-                <Palette className="w-8 h-8 text-purple-600 dark:text-purple-400" />
-              </div>
-              <h2 className="text-3xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent mb-3">
-                {selectedTemplate.name} Variants
-              </h2>
-              <p className="text-lg text-muted-foreground">
-                Explore different variations of this template
-              </p>
-            </div>
+          <div className="space-y-6 p-5 lg:p-6">
+            {sectionHeading(`${selectedTemplate.name} variants`, "Explore different variations of this template", selectedTemplate.variants.length)}
 
-            {/* Variants Grid */}
             {selectedTemplate.variants.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {selectedTemplate.variants.map(variant => (
                   <TemplateCard key={variant.id} template={variant as any} variant="compact" />
                 ))}
               </div>
             ) : (
-              <div className="flex items-center justify-center py-20">
-                <EmptyState
-                  icon={Palette}
-                  title={`No variants for ${selectedTemplate.name}`}
-                  message="This template doesn't have any variations yet."
-                  gradient="from-purple-500/20 to-pink-500/20"
-                />
-              </div>
+              <TemplatesEmpty
+                icon={Palette}
+                title={`No variants for ${selectedTemplate.name}`}
+                message="This template doesn't have any variations yet."
+              />
             )}
           </div>
         ) : (
-          <div className="flex-1 flex items-center justify-center p-8">
-            <EmptyState
+          <div className="flex h-full items-center justify-center p-6">
+            <TemplatesEmpty
               icon={Palette}
-              title="Select a Template"
+              title="Select a template"
               message="Choose a template from the gallery to view its variants."
-              gradient="from-purple-500/20 to-pink-500/20"
             />
           </div>
         )
@@ -221,12 +209,11 @@ export function TemplateTabs({ templateGroups }: TemplateTabsProps) {
         return selectedTemplate ? (
           <CustomCodeRenderer template={selectedTemplate} />
         ) : (
-          <div className="flex-1 flex items-center justify-center p-8">
-            <EmptyState
+          <div className="flex h-full items-center justify-center p-6">
+            <TemplatesEmpty
               icon={Code}
-              title="Select a Template"
+              title="Select a template"
               message="Choose a template from the gallery to view its custom code."
-              gradient="from-green-500/20 to-emerald-500/20"
             />
           </div>
         )
@@ -237,48 +224,35 @@ export function TemplateTabs({ templateGroups }: TemplateTabsProps) {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="h-full">
       {renderTabContent()}
     </div>
   )
 }
 
-function EmptyState({
-  icon: Icon,
+function TemplatesEmpty({
+  icon,
   title,
   message,
-  gradient = "from-primary/20 to-primary/10"
 }: {
-  icon: any;
+  icon: LucideIcon;
   title: string;
   message?: string;
-  gradient?: string;
 }) {
   return (
-    <div className="text-center max-w-md mx-auto">
-      <div className={cn(
-        "inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br mb-6 shadow-lg",
-        gradient
-      )}>
-        <Icon className="w-10 h-10 text-foreground/70" />
-      </div>
-      <h3 className="text-2xl font-bold text-foreground mb-3">{title}</h3>
-      {message && (
-        <p className="text-muted-foreground text-lg leading-relaxed">{message}</p>
-      )}
-
-      <Link href="/u/templates/create">
-        <Button
-          variant="default"
-          size="sm"
-
-          className="gap-2 rounded-xl bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 transition-all duration-300"
-        >
-          <Plus className="w-4 h-4" />
-          Create Template
+    <EmptyState
+      icon={icon}
+      title={title}
+      description={message}
+      className="w-full max-w-lg bg-card"
+      action={
+        <Button size="sm" asChild>
+          <Link href="/u/templates/create">
+            <Plus className="mr-1.5 h-4 w-4" />
+            Create template
+          </Link>
         </Button>
-      </Link>
-    </div>
+      }
+    />
   )
 }
-

@@ -1,5 +1,11 @@
-import PingletLoader from "@/components/loader/PingletLoader";
+import { CardGridSkeleton, PageHeaderSkeleton, StatRowSkeleton } from "@/components/dashboard/skeletons"
 
 export default function Loading() {
-  return <PingletLoader variant="component" message="Loading projects..." />
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeaderSkeleton />
+      <StatRowSkeleton />
+      <CardGridSkeleton />
+    </div>
+  )
 }

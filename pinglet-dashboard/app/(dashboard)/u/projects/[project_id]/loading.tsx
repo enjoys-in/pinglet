@@ -1,5 +1,5 @@
-import PingletLoader from "@/components/loader/PingletLoader";
+import { DetailSkeleton } from "@/components/dashboard/skeletons"
 
 export default function Loading() {
-  return <PingletLoader variant="component" message="Loading projects..." />
+  return <DetailSkeleton />
 }

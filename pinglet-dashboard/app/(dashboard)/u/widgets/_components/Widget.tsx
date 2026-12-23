@@ -13,9 +13,10 @@ const WidgetPreview = ({ text, description, buttonText, link, imagePreview, vide
         <div
             id="text-widget-preview"
             style={{
-                position: "fixed",
-                bottom: 20,
-                right: 20,
+                // Positioned inside the dashboard's preview frame (the real embed is fixed to the viewport).
+                position: "absolute",
+                bottom: 16,
+                right: 16,
                 width: 200,
                 height: "auto",
                 minHeight: 50,
@@ -26,10 +27,12 @@ const WidgetPreview = ({ text, description, buttonText, link, imagePreview, vide
                 boxShadow:
                     "rgba(0, 0, 0, 0.1) 0px 4px 6px -1px, rgba(0, 0, 0, 0.06) 0px 2px 4px -1px",
                 overflow: "auto",
-                zIndex: 9999
+                zIndex: 1
             }}
         >
             <button
+                type="button"
+                aria-label="Close preview"
                 style={{
                     position: "absolute",
                     top: 8,
@@ -62,6 +65,7 @@ const WidgetPreview = ({ text, description, buttonText, link, imagePreview, vide
             >
                 <img
                     src={imagePreview || DEFAULT_IMAGE}
+                    alt=""
                     style={{
                         width: "100%",
                         height: 120,

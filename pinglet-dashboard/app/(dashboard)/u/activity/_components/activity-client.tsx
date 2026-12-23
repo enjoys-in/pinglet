@@ -1,14 +1,30 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Activity, Users, Clock, FileText, ChevronLeft, ChevronRight, Loader2, Eye } from "lucide-react"
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import { Activity, Users, Clock, FileText, ChevronLeft, ChevronRight, X, BarChart3, FolderOpen } from "lucide-react"
 import { API } from "@/lib/api/handler"
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip } from "recharts"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { StatCard } from "@/components/dashboard/stat-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { SectionCard, ChartCard } from "@/components/dashboard/section-card"
+import { CopyButton } from "@/components/dashboard/copy-field"
+import { StatRowSkeleton, TableSkeleton, ChartSkeleton } from "@/components/dashboard/skeletons"
+
+const topPagesChartConfig = {
+  views: { label: "Views", color: "hsl(var(--chart-1))" },
+  unique_visitors: { label: "Unique visitors", color: "hsl(var(--chart-2))" },
+} satisfies ChartConfig
+
+function formatDuration(ms: number | null | undefined): string {
+  return ms ? `${Math.round(Number(ms) / 1000)}s` : "—"
+}
 
 interface Project {
   id: number
@@ -31,22 +47,31 @@ interface ActivityEvent {
   created_at: string
 }
 
+// Shapes returned by GET /activity/stats (visitor-activity.service raw queries — counts arrive as strings).
 interface TopPage {
   page_url: string
-  views: number
-  uniqueVisitors: number
+  page_title?: string | null
+  views: number | string
+  unique_visitors: number | string
+}
+
+interface EventTypeCount {
+  event_type: string
+  count: number | string
 }
 
 interface ActivityStats {
-  stats: Record<string, number>
+  stats: EventTypeCount[]
   topPages: TopPage[]
-  avgSessionDuration: number
+  /** Average session_end duration in ms. */
+  avgDuration: number
+  /** Distinct visitors over the last 7 days. */
   uniqueVisitors: number
 }
 
-function sumEventCounts(stats: Record<string, any> | undefined): number {
-  if (!stats || typeof stats !== "object") return 0
-  return Object.values(stats).reduce((sum, n) => sum + (typeof n === "number" ? n : 0), 0)
+function sumEventCounts(stats: EventTypeCount[] | undefined): number {
+  if (!Array.isArray(stats)) return 0
+  return stats.reduce((sum, row) => sum + (Number(row?.count) || 0), 0)
 }
 
 export function ActivityClient({ projects }: { projects: Project[] }) {
@@ -69,11 +94,15 @@ export function ActivityClient({ projects }: { projects: Project[] }) {
         API.getActivityStats(projectId),
         API.getActivityEvents(projectId, limit, page),
       ])
-      if (statsRes.status === "fulfilled") setStats(statsRes.value.data?.result)
+      if (statsRes.status === "fulfilled") {
+        const s = statsRes.value.data?.result as ActivityStats | undefined
+        setStats(s ?? null)
+        setTotalEvents(sumEventCounts(s?.stats))
+      }
       if (eventsRes.status === "fulfilled") {
+        // GET /activity/events returns a bare array of events
         const evData = eventsRes.value.data?.result
-        setEvents(evData?.events ?? [])
-        setTotalEvents(evData?.total ?? 0)
+        setEvents(Array.isArray(evData) ? evData : Array.isArray(evData?.events) ? evData.events : [])
       }
     } catch {
       setStats(null)
@@ -100,7 +129,8 @@ export function ActivityClient({ projects }: { projects: Project[] }) {
     setVisitorLoading(true)
     try {
       const res = await API.getVisitorEvents(selectedProject, visitorId)
-      setVisitorEvents(res.data?.result?.events ?? res.data?.result ?? [])
+      const result = res.data?.result
+      setVisitorEvents(Array.isArray(result) ? result : Array.isArray(result?.events) ? result.events : [])
     } catch {
       setVisitorEvents([])
     } finally {
@@ -108,200 +138,253 @@ export function ActivityClient({ projects }: { projects: Project[] }) {
     }
   }
 
+
+  const pageNumber = Math.floor(offset / limit) + 1
+  const hasNext = !(events.length < limit || (totalEvents > 0 && offset + limit >= totalEvents))
+  const noProjects = (projects ?? []).length === 0
+
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Activity Tracking</h1>
-          <p className="text-sm text-muted-foreground">Monitor visitor activity across your projects</p>
-        </div>
-        <Select value={selectedProject} onValueChange={setSelectedProject}>
-          <SelectTrigger className="w-[220px]">
-            <SelectValue placeholder="Select project" />
-          </SelectTrigger>
-          <SelectContent>
-            {projects.map((p) => (
-              <SelectItem key={p.id} value={p.unique_id}>{p.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <PageHeader
+        eyebrow="Insights"
+        title="Activity"
+        description="Page views, sessions and custom events tracked by the Pinglet SDK on your sites."
+        actions={
+          <Select value={selectedProject} onValueChange={setSelectedProject}>
+            <SelectTrigger className="w-[220px]" aria-label="Select project">
+              <SelectValue placeholder="Select project" />
+            </SelectTrigger>
+            <SelectContent>
+              {(projects ?? []).map((p) => (
+                <SelectItem key={p.id} value={p.unique_id}>{p.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
 
       {!selectedProject ? (
-        <Card>
-          <CardContent className="py-16 text-center text-muted-foreground">
-            <Activity className="h-10 w-10 mx-auto mb-3 opacity-40" />
-            <p>Select a project to view activity data</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={noProjects ? FolderOpen : Activity}
+          title={noProjects ? "No projects yet" : "Select a project"}
+          description={
+            noProjects
+              ? "Create a project and install the SDK to start collecting visitor activity."
+              : "Choose a project above to see its visitor activity, top pages and event feed."
+          }
+        />
       ) : loading && !stats ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <>
+          <StatRowSkeleton />
+          <ChartSkeleton />
+          <TableSkeleton columns={6} />
+        </>
       ) : (
         <>
           {/* Stats Cards */}
-          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">Total Events</CardTitle>
-                <Activity className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{sumEventCounts(stats?.stats).toLocaleString()}</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">Unique Visitors (30d)</CardTitle>
-                <Users className="h-4 w-4 text-emerald-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats?.uniqueVisitors?.toLocaleString() ?? 0}</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">Avg Session Duration</CardTitle>
-                <Clock className="h-4 w-4 text-amber-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats?.avgSessionDuration ? `${Math.round(stats.avgSessionDuration / 1000)}s` : "—"}</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-xs font-medium text-muted-foreground">Top Pages</CardTitle>
-                <FileText className="h-4 w-4 text-blue-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats?.topPages?.length ?? 0}</div>
-              </CardContent>
-            </Card>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Total events" icon={Activity} tone="primary" value={totalEvents.toLocaleString()} hint="All tracked event types" />
+            <StatCard label="Unique visitors" icon={Users} tone="success" value={stats?.uniqueVisitors?.toLocaleString() ?? 0} hint="Last 7 days" />
+            <StatCard
+              label="Avg session duration"
+              icon={Clock}
+              tone="warning"
+              value={stats?.avgDuration ? `${Math.round(Number(stats.avgDuration) / 1000)}s` : "—"}
+              hint="From session_end events"
+            />
+            <StatCard label="Top pages" icon={FileText} tone="info" value={stats?.topPages?.length ?? 0} hint="Distinct pages with views" />
           </div>
 
           {/* Top Pages Chart */}
-          {stats?.topPages?.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm font-semibold">Top Pages</CardTitle>
-                <CardDescription className="text-xs">Most visited pages by view count</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={250}>
-                  <BarChart data={stats.topPages.slice(0, 10)} layout="vertical" margin={{ left: 120 }}>
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                    <XAxis type="number" />
-                    <YAxis dataKey="page_url" type="category" tick={{ fontSize: 11 }} width={120} />
-                    <Tooltip />
-                    <Bar dataKey="views" fill="hsl(262, 83%, 58%)" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          )}
+          <ChartCard title="Top pages" description="Most visited pages by view count">
+            {stats && (stats.topPages?.length ?? 0) > 0 ? (
+              <ChartContainer config={topPagesChartConfig} className="aspect-auto h-[280px] w-full">
+                <BarChart
+                  data={stats.topPages.slice(0, 10).map((p) => ({
+                    ...p,
+                    views: Number(p.views) || 0,
+                    unique_visitors: Number(p.unique_visitors) || 0,
+                  }))}
+                  layout="vertical"
+                  margin={{ left: 8, right: 8 }}
+                  barGap={2}
+                >
+                  <CartesianGrid horizontal={false} strokeOpacity={0.5} />
+                  <XAxis type="number" tickLine={false} axisLine={false} allowDecimals={false} />
+                  <YAxis
+                    dataKey="page_url"
+                    type="category"
+                    tickLine={false}
+                    axisLine={false}
+                    width={160}
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v: string) => (v && v.length > 26 ? `${v.slice(0, 25)}…` : v)}
+                  />
+                  <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" />} />
+                  <Bar dataKey="views" fill="var(--color-views)" radius={[0, 4, 4, 0]} maxBarSize={14} />
+                  <Bar dataKey="unique_visitors" fill="var(--color-unique_visitors)" radius={[0, 4, 4, 0]} maxBarSize={14} />
+                </BarChart>
+              </ChartContainer>
+            ) : (
+              <EmptyState compact icon={BarChart3} title="No page views yet" description="Top pages appear once visitors browse your site." />
+            )}
+          </ChartCard>
 
           {/* Visitor Detail Panel */}
           {selectedVisitor && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle className="text-sm font-semibold">Visitor: {selectedVisitor}</CardTitle>
-                    <CardDescription className="text-xs">Event timeline for this visitor</CardDescription>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setSelectedVisitor(null)}>Close</Button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {visitorLoading ? (
-                  <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
-                ) : visitorEvents.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-8">No events found</p>
-                ) : (
-                  <div className="space-y-3">
-                    {visitorEvents.map((e: any, i: number) => (
-                      <div key={e.id || i} className="flex items-start gap-3 p-3 rounded-lg border">
-                        <div className="h-2 w-2 rounded-full bg-primary mt-2 shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Badge variant="outline" className="text-[10px]">{e.event_type}</Badge>
-                            <span className="text-xs text-muted-foreground">{e.duration_ms ? `${Math.round(e.duration_ms / 1000)}s` : ""}</span>
-                          </div>
-                          <p className="text-xs font-medium truncate mt-1">{e.page_title || e.page_url}</p>
-                          <p className="text-[10px] text-muted-foreground truncate">{e.page_url}</p>
-                        </div>
-                        <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                          {e.created_at ? new Date(e.created_at).toLocaleTimeString() : ""}
-                        </span>
+            <SectionCard
+              icon={Users}
+              title={
+                <span className="flex flex-wrap items-center gap-1.5">
+                  Visitor
+                  <code className="font-mono text-xs font-normal text-muted-foreground">{selectedVisitor}</code>
+                  <CopyButton value={selectedVisitor} label="Copy visitor ID" className="h-6 w-6" />
+                </span>
+              }
+              description="Event timeline for this visitor"
+              actions={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={() => setSelectedVisitor(null)}
+                  aria-label="Close visitor timeline"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              }
+            >
+              {visitorLoading ? (
+                <div className="space-y-4">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="flex items-start gap-3">
+                      <Skeleton className="mt-1 h-2.5 w-2.5 rounded-full" />
+                      <div className="flex-1 space-y-2">
+                        <Skeleton className="h-3.5 w-1/3" />
+                        <Skeleton className="h-3 w-2/3" />
                       </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                    </div>
+                  ))}
+                </div>
+              ) : visitorEvents.length === 0 ? (
+                <EmptyState compact icon={Activity} title="No events found" description="This visitor has no recorded events." />
+              ) : (
+                <ol className="relative space-y-1 before:absolute before:bottom-3 before:left-[5px] before:top-3 before:w-px before:bg-border">
+                  {visitorEvents.map((e: any, i: number) => (
+                    <li key={e.id || i} className="relative flex items-start gap-3 rounded-lg py-2 pr-2">
+                      <span
+                        className="relative z-[1] mt-1.5 h-[11px] w-[11px] shrink-0 rounded-full border-2 border-card bg-primary"
+                        aria-hidden
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="muted" className="font-mono text-[10px]">{e.event_type}</Badge>
+                          {e.duration_ms ? (
+                            <span className="numeric text-xs text-muted-foreground">{Math.round(e.duration_ms / 1000)}s</span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 truncate text-[13px] font-medium">{e.page_title || e.page_url}</p>
+                        <p className="truncate font-mono text-[11px] text-muted-foreground">{e.page_url}</p>
+                      </div>
+                      <span className="numeric whitespace-nowrap pt-0.5 text-[11px] text-muted-foreground">
+                        {e.created_at ? new Date(e.created_at).toLocaleTimeString() : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </SectionCard>
           )}
 
           {/* Events Table */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-sm font-semibold">Recent Events</CardTitle>
-                  <CardDescription className="text-xs">Activity event feed</CardDescription>
-                </div>
-                <Badge variant="secondary" className="text-xs">{totalEvents || events.length} events</Badge>
+          <div className="panel overflow-hidden">
+            <div className="flex flex-col gap-1 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-[15px] font-semibold tracking-tight">Recent events</h2>
+                <p className="text-[13px] text-muted-foreground">Click a visitor ID to see their timeline.</p>
               </div>
-            </CardHeader>
-            <CardContent>
-              {events.length > 0 ? (
-                <>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="text-xs">Type</TableHead>
-                        <TableHead className="text-xs">Visitor ID</TableHead>
-                        <TableHead className="text-xs">Page URL</TableHead>
-                        <TableHead className="text-xs">Title</TableHead>
-                        <TableHead className="text-xs text-right">Duration</TableHead>
-                        <TableHead className="text-xs">Timestamp</TableHead>
+              <span className="numeric text-xs text-muted-foreground">
+                {(totalEvents || events.length).toLocaleString()} events
+              </span>
+            </div>
+            {events.length > 0 ? (
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Visitor</TableHead>
+                      <TableHead>Page URL</TableHead>
+                      <TableHead>Title</TableHead>
+                      <TableHead className="text-right">Duration</TableHead>
+                      <TableHead>Timestamp</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className={loading ? "opacity-60 transition-opacity" : undefined}>
+                    {events.map((event: any, i: number) => (
+                      <TableRow key={event.id || i}>
+                        <TableCell>
+                          <Badge variant="muted" className="font-mono text-[10px]">{event.event_type}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <button
+                            onClick={() => handleVisitorClick(event.visitor_id)}
+                            className="rounded font-mono text-xs text-primary hover:underline"
+                            aria-label={`View timeline for visitor ${event.visitor_id}`}
+                          >
+                            {event.visitor_id?.slice(0, 8)}…
+                          </button>
+                        </TableCell>
+                        <TableCell
+                          className="max-w-[220px] truncate font-mono text-xs text-muted-foreground"
+                          title={event.page_url ?? undefined}
+                        >
+                          {event.page_url}
+                        </TableCell>
+                        <TableCell className="max-w-[180px] truncate text-[13px]">{event.page_title || "—"}</TableCell>
+                        <TableCell className="numeric text-right text-[13px]">{formatDuration(event.duration_ms)}</TableCell>
+                        <TableCell className="numeric whitespace-nowrap text-xs text-muted-foreground">
+                          {event.created_at ? new Date(event.created_at).toLocaleString() : "—"}
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {events.map((event: any, i: number) => (
-                        <TableRow key={event.id || i}>
-                          <TableCell><Badge variant="outline" className="text-[10px]">{event.event_type}</Badge></TableCell>
-                          <TableCell>
-                            <button
-                              onClick={() => handleVisitorClick(event.visitor_id)}
-                              className="text-xs font-mono text-primary hover:underline"
-                            >
-                              {event.visitor_id?.slice(0, 8)}…
-                            </button>
-                          </TableCell>
-                          <TableCell className="text-xs max-w-[200px] truncate">{event.page_url}</TableCell>
-                          <TableCell className="text-xs max-w-[150px] truncate">{event.page_title || "—"}</TableCell>
-                          <TableCell className="text-xs text-right">{event.duration_ms ? `${Math.round(event.duration_ms / 1000)}s` : "—"}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{event.created_at ? new Date(event.created_at).toLocaleString() : "—"}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  <div className="flex items-center justify-end gap-2 mt-4">
-                    <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => handlePageChange(Math.max(0, offset - limit))}>
+                    ))}
+                  </TableBody>
+                </Table>
+                <div className="flex items-center justify-between gap-2 border-t px-4 py-2.5">
+                  <span className="numeric text-xs text-muted-foreground">Page {pageNumber}</span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      disabled={offset === 0}
+                      onClick={() => handlePageChange(Math.max(0, offset - limit))}
+                      aria-label="Previous page"
+                    >
                       <ChevronLeft className="h-4 w-4" />
                     </Button>
-                    <span className="text-xs text-muted-foreground">Page {Math.floor(offset / limit) + 1}</span>
-                    <Button variant="outline" size="sm" disabled={events.length < limit || offset + limit >= totalEvents} onClick={() => handlePageChange(offset + limit)}>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      disabled={!hasNext}
+                      onClick={() => handlePageChange(offset + limit)}
+                      aria-label="Next page"
+                    >
                       <ChevronRight className="h-4 w-4" />
                     </Button>
                   </div>
-                </>
-              ) : (
-                <div className="py-8 text-center text-sm text-muted-foreground">No activity events yet</div>
-              )}
-            </CardContent>
-          </Card>
+                </div>
+              </>
+            ) : (
+              <EmptyState
+                compact
+                icon={Activity}
+                title="No activity events yet"
+                description="Events appear here as soon as the SDK reports them."
+              />
+            )}
+          </div>
         </>
       )}
     </div>

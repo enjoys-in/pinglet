@@ -78,7 +78,7 @@ export default function NodeLibrary() {
         <Button
           key={node.type}
           variant="outline"
-          className={`justify-start text-left ${node.disabled ? "opacity-50 cursor-not-allowed" : ""}`}
+          className={`h-auto justify-start py-2 text-left ${node.disabled ? "opacity-50 cursor-not-allowed" : ""}`}
           draggable={!node.disabled}
           onDragStart={(e) => onDragStart(e, node.type)}
           disabled={node.disabled}
@@ -86,11 +86,11 @@ export default function NodeLibrary() {
           {node.icon}
           <div className="flex flex-col items-start">
             <span>{node.label}</span>
-            <span className="text-xs text-gray-500">{node.description}</span>
+            <span className="text-xs text-muted-foreground">{node.description}</span>
           </div>
         </Button>
       ))}
-      <div className="mt-4 text-xs text-gray-500">Drag and drop nodes onto the canvas to build your workflow</div>
+      <div className="mt-4 text-xs text-muted-foreground">Drag and drop nodes onto the canvas to build your workflow</div>
     </div>
   )
 }

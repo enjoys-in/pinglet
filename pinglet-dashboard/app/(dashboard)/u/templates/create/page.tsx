@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { ArrowLeft, Save, Sparkles, Code2, Loader2 } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
+import { PageHeader } from "@/components/dashboard/page-header"
 import { API } from "@/lib/api/handler"
 import { db } from "@/lib/db"
 import { TemplateCategoryResponse } from "@/lib/interfaces/template-category.interface"
@@ -167,42 +168,21 @@ export default function CreateTemplatePage() {
                 entry: "/index.html",
             }}
         >
-            <div className="h-screen flex flex-col bg-gradient-to-br from-background via-background to-muted/20">
-                {/* Header */}
-                <div className="border-b border-border/50 bg-background/80 backdrop-blur-xl">
-                    <div className="px-6 py-4">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => router.push("/u/templates")}
-                                    className="rounded-xl hover:bg-primary/10 transition-all duration-200"
-                                >
-                                    <ArrowLeft className="w-5 h-5" />
-                                </Button>
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10">
-                                        <Sparkles className="w-6 h-6 text-primary" />
-                                    </div>
-                                    <div>
-                                        <h1 className="text-2xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
-                                            Create New Template
-                                        </h1>
-                                        <p className="text-sm text-muted-foreground">
-                                            Design and build your custom template
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-
-
-                        </div>
-                    </div>
-                </div>
+            <div className="flex flex-col gap-6">
+                <PageHeader
+                    eyebrow="Templates"
+                    title="Create template"
+                    description="Design and build a custom notification template in HTML and CSS."
+                    actions={
+                        <Button variant="outline" size="sm" onClick={() => router.push("/u/templates")}>
+                            <ArrowLeft className="mr-2 h-4 w-4" />
+                            Back to templates
+                        </Button>
+                    }
+                />
 
                 {/* Main Content - Split Layout */}
-                <div className="flex-1 flex overflow-hidden">
+                <div className="panel flex min-h-[640px] flex-col overflow-hidden lg:flex-row">
 
                     {/* Left Side - Form */}
                     <TemplateForm
@@ -210,12 +190,12 @@ export default function CreateTemplatePage() {
                         isSaving={isSaving}
                         hasChanges={true}
                         initialData={{}}
-                        type="update"
+                        type="create"
 
                     />
 
                     {/* Right Side - Code Renderer */}
-                    <div className="flex-1 overflow-hidden">
+                    <div className="min-w-0 flex-1 overflow-hidden">
                         <div className="h-full">
                             <SandpackLayout>
                                 <SandpackCodeEditor
