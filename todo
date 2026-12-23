@@ -1,8 +1,14 @@
-Fix if tab is closed then Post Message Wont Work , then handle click, dropped,closed
-Add Subscriber Count to display 
-Last 10 Notificication Send to
-Store Logs to Database
-Anaylytics APi for Dashboard 
-Add UserInfo to api/v/1/log/event - ip etc
+DONE  Fix if tab is closed then Post Message won't work; handle click, dropped, closed
+      → the service worker (public/scripts/v0.0.3/sw.js, now actually served) reports clicked/dismissed/closed
+        to the API itself inside waitUntil, with or without an open tab; tabs no longer double-report.
+DONE  Add Subscriber Count to display → project detail page + dashboard total
+DONE  Last 10 Notifications sent → GET /dashboard/recent-notifications, card on dashboard + project page
+      (note: browser-push (-1) sends are not written to the inbox, so they don't appear yet)
+DONE  Store Logs to Database → flusher fixed (created_at, dismissed/delivered/queued counters, retry drain)
+DONE  Analytics API for Dashboard
+DONE  Add UserInfo to api/v1/log/event (ip, user agent, referrer, origin) → stored in notification_logs.metadata
 
-
+OPEN  Verify-email page is a stub (no backend endpoint)
+OPEN  Self-serve billing: plug a PaymentVerifier into plan.controller.ts (upgrades are disabled until then)
+OPEN  Templates IndexedDB table appends a row per save; template tabs read the oldest row
+OPEN  Rebuild + republish the SDK bundle (npx rollup -c, regenerate SRI) — public/libs is stale
