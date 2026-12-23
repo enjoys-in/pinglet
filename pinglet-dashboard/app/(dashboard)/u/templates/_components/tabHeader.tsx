@@ -2,7 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 import { API } from "@/lib/api/handler";
-import { db } from "@/lib/db";
+import { notifyTemplatesChanged, putCachedTemplates } from "../../_lib/templates-cache";
+import { DeleteTemplateButton } from "./deleteTemplateButton";
 import { TabType } from "@/lib/interfaces/templates.interface";
 import { cn } from "@/lib/utils"
 import { useAuthStore } from "@/store/auth.store";
@@ -19,7 +20,7 @@ const tabs: { id: TabType; label: string; description: string; icon: any }[] = [
 
 export function TabHeader() {
     const { user } = useAuthStore()
-    const { activeTab, setTab, selectedCategoryId, selectedTemplateId, categoryTemplates } = useTemplateStore()
+    const { activeTab, setTab, selectedCategoryId, selectedTemplateId, categoryTemplates, setSelectedTemplate } = useTemplateStore()
 
     if (!selectedCategoryId) {
         return null
@@ -31,11 +32,9 @@ export function TabHeader() {
             if (!fetchedTemplates.success) {
                 throw new Error("Failed to fetch templates")
             }
-            // Store the templates array (same shape templateTabs reads), not the response envelope.
-            await db.putItem("templates", {
-                catgory_id: String(selectedCategoryId),
-                templates: fetchedTemplates.result.templates,
-            } as any);
+            // One cache row per template (keyed by real id); replaces the category's rows.
+            await putCachedTemplates(String(selectedCategoryId), fetchedTemplates.result.templates ?? [])
+            notifyTemplatesChanged(String(selectedCategoryId))
             toast.success("Templates refreshed")
         } catch (error) {
             toast.error("Failed to fetch templates")
@@ -72,13 +71,25 @@ export function TabHeader() {
             </div>
             <div className="flex shrink-0 items-center gap-2">
                 {
-                    categoryTemplates?.user?.id === user?.id && selectedTemplateId && (
-                        <Button variant="outline" size="sm" asChild>
-                            <Link href={`/u/templates/${selectedTemplateId}`}>
-                                <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                                Edit template
-                            </Link>
-                        </Button>
+                    categoryTemplates?.user?.id != null && categoryTemplates.user.id === user?.id && selectedTemplateId &&
+                    String(categoryTemplates.id) === selectedTemplateId && (
+                        <>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={`/u/templates/${selectedTemplateId}`}>
+                                    <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                                    Edit template
+                                </Link>
+                            </Button>
+                            <DeleteTemplateButton
+                                templateId={Number(selectedTemplateId)}
+                                templateName={categoryTemplates.name}
+                                categoryId={selectedCategoryId}
+                                onDeleted={() => {
+                                    setSelectedTemplate(null)
+                                    setTab("default")
+                                }}
+                            />
+                        </>
                     )
                 }
                 <Button

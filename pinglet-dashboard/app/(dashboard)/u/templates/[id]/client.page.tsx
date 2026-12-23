@@ -38,6 +38,7 @@ import { indentWithTab, defaultKeymap } from "@codemirror/commands"
 import { TemplateResponse } from "@/lib/interfaces/templates.interface"
 import { TemplateForm } from "../_components/templateForm"
 import FormatCode from "../_components/formatCode"
+import { DeleteTemplateButton } from "../_components/deleteTemplateButton"
 const customAutocompleteTheme = EditorView.theme({
     ".cm-tooltip-autocomplete": {
         backgroundColor: "#1e1e1e",
@@ -200,6 +201,12 @@ export function EditTemplatePage({ data }: { data: TemplateResponse }) {
                                 <ArrowLeft className="mr-2 h-4 w-4" />
                                 Back
                             </Button>
+                            <DeleteTemplateButton
+                                templateId={templateData.id}
+                                templateName={templateData.name}
+                                categoryId={templateData.category?.id ?? null}
+                                onDeleted={() => router.push("/u/templates")}
+                            />
                             <FormatCode />
                         </>
                     }

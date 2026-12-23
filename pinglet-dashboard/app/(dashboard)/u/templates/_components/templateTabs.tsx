@@ -5,7 +5,7 @@ import { TemplateCard } from "./templateCard"
 import { CustomCodeRenderer } from "./customCodeRenderer"
 import { TemplateCategoryResponse } from "@/lib/interfaces/template-category.interface"
 import React, { useEffect, useState } from 'react';
-import { db } from "@/lib/db"
+import { getCachedTemplates, onTemplatesChanged, putCachedTemplates } from "../../_lib/templates-cache"
 import { TemplateResponse } from "@/lib/interfaces/templates.interface"
 import { API } from "@/lib/api/handler"
 import { toast } from "@/hooks/use-toast"
@@ -27,76 +27,54 @@ export function TemplateTabs({ templateGroups }: TemplateTabsProps) {
 
   useEffect(() => {
     if (!selectedCategoryId) return
+    const selectedId = String(selectedCategoryId)
+    let cancelled = false
 
-    const fetchTemplates = async (is_refetch = false) => {
+    const fetchTemplates = async () => {
       try {
         setIsLoading(true)
-        const selectedId = String(selectedCategoryId);
 
-        const stored = await db.getRawDb().templates
-          .where("catgory_id")
-          .equals(selectedId)
-          .first() as unknown as {
-            templates: TemplateResponse[];
-            catgory_id: string;
-          };
-
-        const fromDb = stored?.templates || [];
-
-        // Show from DB if available
-        if (fromDb.length > 0) {
-          setTemplates(prev => ({
-            ...prev,
-            [selectedId]: fromDb,
-          }));
+        // Show cached rows (one row per template, keyed by real id) immediately.
+        const fromDb = await getCachedTemplates(selectedId)
+        if (!cancelled && fromDb.length > 0) {
+          setTemplates(prev => ({ ...prev, [selectedId]: fromDb }))
         }
 
-        // Always fetch fresh templates from server
-        const res = await refreshTemplates();
-
+        // Always revalidate from the server; the API list is the source of truth.
+        const res = await refreshTemplates()
+        if (cancelled) return
         if (!res.data.success) {
           toast({
             title: "Error",
             description: "Something went wrong",
             variant: "destructive",
-          });
-          return;
-        }
-
-        const fetchedTemplates = res.data.result.templates;
-
-        const isFirstTime = fromDb.length === 0;
-
-        // Compare templates only if it's not the first time
-        const isChanged = !isFirstTime && (
-          fromDb.length !== fetchedTemplates.length ||
-          !fromDb.every((dbTpl, i) => {
-            const apiTpl = fetchedTemplates[i];
-            return dbTpl?.id === apiTpl?.id
           })
-        );
-
-        if (isFirstTime || isChanged) {
-          await db.putItem("templates", {
-            catgory_id: selectedId,
-            templates: fetchedTemplates,
-          } as any);
-
-          setTemplates(prev => ({
-            ...prev,
-            [selectedId]: fetchedTemplates,
-          }));
+          return
         }
 
+        const fetchedTemplates = res.data.result.templates ?? []
+        setTemplates(prev => ({ ...prev, [selectedId]: fetchedTemplates }))
+        await putCachedTemplates(selectedId, fetchedTemplates)
       } catch (error) {
-        console.error("Template fetch error:", error);
+        console.error("Template fetch error:", error)
       } finally {
-        setIsLoading(false)
+        if (!cancelled) setIsLoading(false)
       }
-    };
+    }
 
     fetchTemplates()
 
+    // Header refresh / delete write the cache, then notify — re-read it here.
+    const off = onTemplatesChanged(async (categoryId) => {
+      if (categoryId !== selectedId) return
+      const rows = await getCachedTemplates(selectedId)
+      if (!cancelled) setTemplates(prev => ({ ...prev, [selectedId]: rows }))
+    })
+
+    return () => {
+      cancelled = true
+      off()
+    }
   }, [selectedCategoryId])
 
   if (!selectedCategoryId) {

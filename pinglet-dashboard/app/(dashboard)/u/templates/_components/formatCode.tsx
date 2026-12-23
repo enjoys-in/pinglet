@@ -30,10 +30,6 @@ const FormatCode = () => {
                 indent_size: 2,
                 preserve_newlines: true,
             }));
-
-
-            // Simulate save delay for better UX
-            await new Promise(resolve => setTimeout(resolve, 500));
         } finally {
             setIsSaving(false);
         }

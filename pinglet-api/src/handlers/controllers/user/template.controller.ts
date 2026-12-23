@@ -4,7 +4,7 @@ import { UserEntity } from "@/factory/entities/users.entity";
 import { InjectRepository } from "@/factory/typeorm";
 import { getMistralCompletion } from "@/handlers/services/ai/mysteral";
 import { templateService } from "@/handlers/services/template.service";
-import { cached, invalidateCache } from "@/utils/helpers/cache";
+import { cached, invalidateCache, invalidateSdkProjectCaches } from "@/utils/helpers/cache";
 import {
 	HttpError,
 	NotFoundError,
@@ -39,6 +39,20 @@ async function assertUsableParent(value: unknown, userId: number): Promise<numbe
 	const ok = await templateService.existsFor(parentId, userId);
 	if (!ok) throw new NotFoundError("Parent template not found");
 	return parentId;
+}
+
+/**
+ * Busts the public SDK template caches (push-ntfy loadConfig / loadTemplates,
+ * 24h TTL) of every project of the user that uses one of these categories.
+ * Best-effort: a cache failure must never fail the write.
+ */
+async function invalidateSdkTemplateCachesFor(userId: number, categoryIds: number[]): Promise<void> {
+	try {
+		const targets = await templateService.getSdkCacheTargets(userId, categoryIds);
+		await invalidateSdkProjectCaches(targets);
+	} catch {
+		/* ignore — cache is best-effort */
+	}
 }
 
 class TemplateController {
@@ -96,6 +110,7 @@ class TemplateController {
 				variables: parsedResult.variables,
 			});
 			await invalidateCache(CacheInvalidation.template(userId, undefined, [categoryId]));
+			await invalidateSdkTemplateCachesFor(userId, [categoryId]);
 			res
 				.status(201)
 				.json({
@@ -210,6 +225,7 @@ class TemplateController {
 			await invalidateCache(
 				CacheInvalidation.template(userId, id, [existing.category?.id, categoryId].filter(Boolean) as number[]),
 			);
+			await invalidateSdkTemplateCachesFor(userId, [existing.category?.id, categoryId].filter(Boolean) as number[]);
 
 			res
 				.json({
@@ -245,6 +261,7 @@ class TemplateController {
 			await invalidateCache(
 				CacheInvalidation.template(userId, existing.id, existing.category?.id ? [existing.category.id] : []),
 			);
+			await invalidateSdkTemplateCachesFor(userId, existing.category?.id ? [existing.category.id] : []);
 			res
 				.json({
 					message: "Template deleted successfully",

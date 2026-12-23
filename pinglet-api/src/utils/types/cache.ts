@@ -130,6 +130,13 @@ export const CacheInvalidation = {
 		if (flowId) keys.push(CacheKeys.flow(userId, flowId));
 		return keys;
 	},
+	/**
+	 * SDK `loadConfig` entries for a project (one per served domain). The SDK
+	 * `loadTemplates` entries are keyed by arbitrary id lists, so they are purged
+	 * by prefix scan instead — see `invalidateSdkProjectCaches` in helpers/cache.
+	 */
+	sdkConfig: (projectUniqueId: string, domains: string[] = []) =>
+		domains.filter(Boolean).map((d) => CacheKeys.sdkConfig(projectUniqueId, d)),
 	/** Call on any mutation that could affect hot-path notification cache for a project */
 	ntfyProject: (projectId: string) => [
 		CacheKeys.ntfyProject(projectId),

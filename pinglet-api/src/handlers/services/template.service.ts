@@ -1,3 +1,4 @@
+import { ProjectEntity } from "@/factory/entities/project.entity";
 import { TemplatesEntity } from "@/factory/entities/templates.entity";
 import { InjectRepository } from "@/factory/typeorm";
 import { type FindManyOptions, type FindOneOptions, In, IsNull, type Repository } from "typeorm";
@@ -54,6 +55,21 @@ class TemplateService {
 			select: { id: true },
 		});
 		return rows.map((r) => r.id);
+	}
+	/**
+	 * The user's projects whose SDK caches can contain templates of these
+	 * categories (loadConfig/loadTemplates only serve the project's category).
+	 */
+	async getSdkCacheTargets(userId: number, categoryIds: number[]): Promise<Array<{ unique_id: string; domains: string[] }>> {
+		const ids = [...new Set(categoryIds.filter((c) => Number.isInteger(c) && c > 0))];
+		if (ids.length === 0) return [];
+		const projects = await InjectRepository(ProjectEntity).find({
+			where: { user: { id: userId }, category: { id: In(ids) } },
+			select: { id: true, unique_id: true, website: { id: true, domain: true } },
+			relations: { website: true },
+			withDeleted: true,
+		});
+		return projects.map((p) => ({ unique_id: p.unique_id, domains: p.website?.domain ? [p.website.domain] : [] }));
 	}
 	/** True if the template is the user's own or a system template (user IS NULL). */
 	existsFor(id: number, userId: number) {
