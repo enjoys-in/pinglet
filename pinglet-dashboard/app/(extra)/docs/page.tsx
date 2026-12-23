@@ -7,8 +7,10 @@ import {
     TabsTrigger,
 } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Copy, Check, BookOpen, Send, Code2, Zap, Layers, Bell, Palette, ArrowRight, MousePointerClick } from "lucide-react";
+import { Check, BookOpen, Send, Code2, Zap, Layers, Bell, Palette, ArrowRight, MousePointerClick } from "lucide-react";
 import Link from "next/link";
+import { PageHero } from "@/components/marketing/page-hero";
+import { CodeBlock as MarketingCodeBlock } from "@/components/marketing/code-block";
 
 const examples = {
     "-1": {
@@ -19,7 +21,7 @@ const examples = {
         endpoint: "https://pinglet.enjoys.in/api/v1/notifications/send",
         method: "POST",
         headers: {
-            "x-project-id": "your-project-id",
+            "x-pinglet-secret": "YOUR_PROJECT_SECRET",
             "x-pinglet-version": "1.0.5",
         },
         request: {
@@ -76,7 +78,7 @@ const examples = {
         endpoint: "https://pinglet.enjoys.in/api/v1/notifications/send",
         method: "POST",
         headers: {
-            "x-project-id": "your-project-id",
+            "x-pinglet-secret": "YOUR_PROJECT_SECRET",
             "x-pinglet-version": "1.0.5",
         },
         request: {
@@ -154,7 +156,7 @@ const examples = {
         endpoint: "https://pinglet.enjoys.in/api/v1/notifications/send",
         method: "POST",
         headers: {
-            "x-project-id": "your-project-id",
+            "x-pinglet-secret": "YOUR_PROJECT_SECRET",
             "x-pinglet-version": "1.0.0",
         },
         request: {
@@ -189,8 +191,7 @@ const examples = {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
-            "X-Project-ID": "your-project-id",
-            "X-Pinglet-Id": "your-pinglet-id",
+            "x-pinglet-secret": "YOUR_PROJECT_SECRET",
         },
         request: {
             projectId: "your-project-id",
@@ -233,10 +234,9 @@ const examples = {
             { name: "body.media.src", type: "string", required: false, desc: "Valid http/https URL for the media" },
             { name: "body.buttons[]", type: "array", required: false, desc: "Action buttons (max 3)" },
             { name: "body.buttons[].text", type: "string", required: true, desc: "Button label" },
-            { name: "body.buttons[].action", type: "string", required: true, desc: '"redirect" | "link" | "alert" | "event" | "reload" | "close" | "onClick"' },
+            { name: "body.buttons[].action", type: "string", required: true, desc: '"redirect" | "link" | "alert" | "event" | "reload" | "close"' },
             { name: "body.buttons[].src", type: "string", required: false, desc: "URL for redirect/link, or message for alert" },
             { name: "body.buttons[].event", type: "string", required: false, desc: 'Event name (when action="event")' },
-            { name: "body.buttons[].onClick", type: "string", required: false, desc: 'JS function name (when action="onClick")' },
             { name: "overrides.position", type: "string", required: false, desc: '"top-right" | "top-left" | "bottom-right" | "bottom-left"' },
             { name: "overrides.duration", type: "number", required: false, desc: "Auto-close timer in milliseconds" },
             { name: "overrides.auto_dismiss", type: "boolean", required: false, desc: "If false, stays until manually closed" },
@@ -251,26 +251,7 @@ const examples = {
 type ExampleKey = keyof typeof examples;
 
 function CodeBlock({ code, lang }: { code: string; lang?: string }) {
-    const [copied, setCopied] = useState(false);
-    const handleCopy = () => {
-        navigator.clipboard.writeText(code);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
-    return (
-        <div className="relative group">
-            <button
-                onClick={handleCopy}
-                className="absolute top-3 right-3 p-1.5 rounded-md bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-all z-10"
-            >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
-            <pre className="bg-[hsl(240,10%,6%)] text-[hsl(0,0%,85%)] p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed border border-border/30">
-                {lang && <span className="text-muted-foreground/50 text-[10px] uppercase tracking-wider block mb-2">{lang}</span>}
-                {code}
-            </pre>
-        </div>
-    );
+    return <MarketingCodeBlock code={code} lang={lang} />;
 }
 
 const sidebarSections = [
@@ -348,53 +329,70 @@ const PingletDocs = () => {
     };
 
     return (
-        <div className="min-h-screen">
-            {/* Hero */}
-            <div className="border-b border-border/40 bg-gradient-to-b from-primary/5 to-transparent">
-                <div className="mx-auto max-w-6xl px-6 py-16 md:py-20">
-                    <div className="flex items-center gap-2 text-sm text-primary font-medium mb-4">
-                        <BookOpen className="w-4 h-4" />
-                        Documentation
-                    </div>
-                    <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-3">Pinglet SDK Documentation</h1>
-                    <p className="text-lg text-muted-foreground max-w-2xl">
-                        Everything you need to integrate real-time notifications into your website. From quick start to advanced configuration.
-                    </p>
-                    <div className="flex flex-wrap gap-3 mt-6">
-                        <Button size="sm" className="rounded-full gap-2" onClick={() => scrollTo("quick-start")}>
-                            Get Started <ArrowRight className="w-3.5 h-3.5" />
+        <main id="main" className="flex-1">
+            <PageHero
+                eyebrow="Documentation"
+                title="Pinglet SDK Documentation"
+                description="Everything you need to integrate real-time notifications into your website. From quick start to advanced configuration."
+                actions={
+                    <>
+                        <Button className="rounded-lg" onClick={() => scrollTo("quick-start")}>
+                            Get Started <ArrowRight />
                         </Button>
-                        <Link href="/demo">
-                            <Button variant="outline" size="sm" className="rounded-full gap-2">
-                                <Layers className="w-3.5 h-3.5" /> Live Demo
-                            </Button>
-                        </Link>
-                        <Link href="/payload-creator">
-                            <Button variant="outline" size="sm" className="rounded-full gap-2">
-                                <Code2 className="w-3.5 h-3.5" /> Payload Creator
-                            </Button>
-                        </Link>
-                    </div>
-                </div>
-            </div>
+                        <Button asChild variant="outline" className="rounded-lg">
+                            <Link href="/demo">
+                                <Layers /> Live Demo
+                            </Link>
+                        </Button>
+                        <Button asChild variant="outline" className="rounded-lg">
+                            <Link href="/payload-creator">
+                                <Code2 /> Payload Creator
+                            </Link>
+                        </Button>
+                    </>
+                }
+            />
 
-            <div className="mx-auto max-w-6xl px-6 py-10">
-                <div className="flex gap-10">
+            {/* Mobile section nav */}
+            <nav aria-label="Documentation sections" className="sticky top-14 z-30 border-b bg-background/85 backdrop-blur-lg lg:hidden">
+                <div className="mx-auto flex max-w-6xl gap-1.5 overflow-x-auto px-6 py-2.5 [scrollbar-width:none]">
+                    {sidebarSections.flatMap((section) => section.items).map((item) => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => scrollTo(item.id)}
+                            aria-current={activeSection === item.id ? "true" : undefined}
+                            className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                                activeSection === item.id
+                                    ? "bg-primary-soft text-primary"
+                                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                            }`}
+                        >
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+            </nav>
+
+            <div className="mx-auto max-w-6xl px-6 py-12 md:py-16">
+                <div className="flex gap-12">
                     {/* Sidebar */}
                     <aside className="hidden lg:block w-56 shrink-0">
-                        <nav className="sticky top-24 space-y-6">
+                        <nav aria-label="Documentation" className="sticky top-24 max-h-[calc(100dvh-7rem)] space-y-7 overflow-y-auto pb-8 pr-2">
                             {sidebarSections.map((section) => (
                                 <div key={section.title}>
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">{section.title}</p>
-                                    <ul className="space-y-0.5">
+                                    <p className="eyebrow mb-2.5">{section.title}</p>
+                                    <ul className="border-l">
                                         {section.items.map((item) => (
                                             <li key={item.id}>
                                                 <button
+                                                    type="button"
                                                     onClick={() => scrollTo(item.id)}
-                                                    className={`w-full text-left text-sm px-3 py-1.5 rounded-lg transition-colors ${
+                                                    aria-current={activeSection === item.id ? "true" : undefined}
+                                                    className={`-ml-px block w-full border-l py-1.5 pl-4 pr-2 text-left text-sm transition-colors ${
                                                         activeSection === item.id
-                                                            ? "bg-primary/10 text-primary font-medium"
-                                                            : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                                                            ? "border-primary font-medium text-foreground"
+                                                            : "border-transparent text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground"
                                                     }`}
                                                 >
                                                     {item.label}
@@ -408,10 +406,10 @@ const PingletDocs = () => {
                     </aside>
 
                     {/* Main Content */}
-                    <main className="flex-1 min-w-0 space-y-16">
+                    <div className="flex-1 min-w-0 max-w-3xl space-y-20">
                         {/* ── Overview ── */}
                         <section data-section="overview" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Overview</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Overview</h2>
                             <p className="text-muted-foreground mb-6 leading-relaxed">
                                 Pinglet is a real-time notification platform that lets you send push notifications, glassmorphism card notifications,
                                 and custom template notifications to your users with a single API call. In v0.0.3, all in-app types use a unified glassmorphism renderer. The SDK connects via SSE (Server-Sent Events)
@@ -424,7 +422,7 @@ const PingletDocs = () => {
                                     { icon: Palette, title: "Fully Customizable", desc: "Override position, theme, sounds, branding, progress bars, and more" },
                                     { icon: MousePointerClick, title: "Custom Events", desc: "Trigger frontend JS events from notification button clicks" },
                                 ].map((feature) => (
-                                    <div key={feature.title} className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                    <div key={feature.title} className="rounded-xl border bg-card shadow-xs p-5">
                                         <feature.icon className="w-5 h-5 text-primary mb-3" />
                                         <h3 className="text-sm font-semibold text-foreground mb-1">{feature.title}</h3>
                                         <p className="text-xs text-muted-foreground">{feature.desc}</p>
@@ -435,13 +433,13 @@ const PingletDocs = () => {
 
                         {/* ── Quick Start ── */}
                         <section data-section="quick-start" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Quick Start</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Quick Start</h2>
                             <p className="text-muted-foreground mb-6">Get notifications running on your site in under 2 minutes.</p>
 
                             <div className="space-y-6">
                                 <div className="flex gap-4">
                                     <div className="flex flex-col items-center">
-                                        <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">1</div>
+                                        <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">1</div>
                                         <div className="w-px flex-1 bg-border/50 my-2" />
                                     </div>
                                     <div className="flex-1 pb-6">
@@ -454,7 +452,7 @@ const PingletDocs = () => {
 
                                 <div className="flex gap-4">
                                     <div className="flex flex-col items-center">
-                                        <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">2</div>
+                                        <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">2</div>
                                         <div className="w-px flex-1 bg-border/50 my-2" />
                                     </div>
                                     <div className="flex-1 pb-6">
@@ -462,20 +460,21 @@ const PingletDocs = () => {
                                         <p className="text-sm text-muted-foreground mb-3">
                                             Add the Pinglet SDK to your HTML, before the closing <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">&lt;/body&gt;</code> tag.
                                         </p>
-                                        <CodeBlock code={`<!-- Service Worker (handles browser push) -->\n<script\n  crossorigin="anonymous"\n  src="https://pinglet.enjoys.in/api/v1/public/scripts/v0.0.3/sw.js"\n></script>\n\n<!-- Main SDK -->\n<script\n  type="module"\n  crossorigin="anonymous"\n  src="https://pinglet.enjoys.in/api/v1/public/libs/pinglet-sse.js"\n  data-endpoint="https://pinglet.enjoys.in/api/v1/notifications"\n  data-configured-domain="yourdomain.com"\n  data-project-id="YOUR_PROJECT_ID"\n  data-pinglet-id="YOUR_PINGLET_ID"\n  data-checksum="sha384-XXXXXXX"\n></script>`} lang="html" />
+                                        <CodeBlock code={`<!-- Main SDK -->\n<script\n  type="module"\n  crossorigin="anonymous"\n  src="https://pinglet.enjoys.in/api/v1/public/libs/pinglet-sse.js"\n  data-endpoint="https://pinglet.enjoys.in/api/v1/notifications"\n  data-configured-domain="yourdomain.com"\n  data-project-id="YOUR_PROJECT_ID"\n  data-pinglet-id="YOUR_PINGLET_ID"\n  data-checksum="sha384-XXXXXXX"\n  data-sw-path="/pinglet-sw.js"\n></script>\n\n<!--\n  Browser push: browsers only register service workers from your own origin.\n  Create https://yourdomain.com/pinglet-sw.js (site root) with this single line:\n\n    importScripts("https://pinglet.enjoys.in/api/v1/notifications/sw.js");\n\n  Do NOT include sw.js as a <script> tag - it is a service worker, not a page script.\n-->`} lang="html" />
                                     </div>
                                 </div>
 
                                 <div className="flex gap-4">
                                     <div className="flex flex-col items-center">
-                                        <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">3</div>
+                                        <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">3</div>
                                     </div>
                                     <div className="flex-1">
                                         <h3 className="font-semibold text-foreground mb-2">Send a Notification</h3>
                                         <p className="text-sm text-muted-foreground mb-3">
                                             Make a POST request to send your first notification.
                                         </p>
-                                        <CodeBlock code={`curl -X POST https://pinglet.enjoys.in/api/v1/notifications/send \\\n  -H "Content-Type: application/json" \\\n  -H "X-Project-ID: YOUR_PROJECT_ID" \\\n  -d '{\n    "project_id": "YOUR_PROJECT_ID",\n    "type": 0,\n    "variant": "default",\n    "body": {\n      "title": "Hello from Pinglet!",\n      "description": "Your first notification"\n    }\n  }'`} lang="bash" />
+                                        <CodeBlock code={`curl -X POST https://pinglet.enjoys.in/api/v1/notifications/send \\\n  -H "Content-Type: application/json" \\\n  -H "x-pinglet-secret: YOUR_PROJECT_SECRET" \\\n  -d '{\n    "project_id": "YOUR_PROJECT_ID",\n    "type": 0,\n    "variant": "default",\n    "body": {\n      "title": "Hello from Pinglet!",\n      "description": "Your first notification"\n    }\n  }'`} lang="bash" />
+                                        <p className="mt-3 text-xs text-muted-foreground"><code className="font-mono text-foreground">x-pinglet-secret</code> is a server-side key found on your project page. Never ship it in browser code.</p>
                                     </div>
                                 </div>
                             </div>
@@ -483,9 +482,9 @@ const PingletDocs = () => {
 
                         {/* ── Script Tag Setup ── */}
                         <section data-section="script-setup" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Script Tag Attributes</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Script Tag Attributes</h2>
                             <p className="text-muted-foreground mb-6">Reference for all <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">data-*</code> attributes on the SDK script tag.</p>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-6">
+                            <div className="rounded-xl border bg-card shadow-xs p-6">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-sm">
                                         <thead>
@@ -504,11 +503,12 @@ const PingletDocs = () => {
                                                 ["data-checksum", "Yes", "SRI checksum (sha384)"],
                                                 ["data-testimonials", "No", '"true" to show floating testimonials button'],
                                                 ["data-templates", "No", "Comma-separated template IDs to preload"],
+                                                ["data-sw-path", "No", 'Path to a same-origin worker file containing importScripts("<api>/api/v1/notifications/sw.js"). Required for browser push on customer domains.'],
                                             ].map(([attr, req, desc]) => (
                                                 <tr key={attr}>
                                                     <td className="py-3 pr-4"><code className="font-mono text-primary">{attr}</code></td>
                                                     <td className="py-3 pr-4">
-                                                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${req === "Yes" ? "bg-red-500/10 text-red-500" : "bg-muted text-muted-foreground"}`}>{req}</span>
+                                                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${req === "Yes" ? "bg-destructive/10 text-foreground" : "bg-muted text-muted-foreground"}`}>{req}</span>
                                                     </td>
                                                     <td className="py-3 text-muted-foreground">{desc}</td>
                                                 </tr>
@@ -521,21 +521,21 @@ const PingletDocs = () => {
 
                         {/* ── Notification Types ── */}
                         <section data-section="type-0" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-2">Notification Types</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-2">Notification Types</h2>
                             <p className="text-muted-foreground mb-6">Pinglet supports 4 notification types. Each type uses the same API endpoint but with different payloads.</p>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
                                 {[
-                                    { type: "0", name: "Glassmorphism", desc: "Frosted-glass card with rich media, stacking, tag dedup, and dark mode. Primary renderer in v0.0.3.", tag: "Live", color: "from-blue-500 to-cyan-500" },
-                                    { type: "2", name: "Glassmorphism (Compat)", desc: "Backward compatible alias — maps to Type 0. Both render identically.", tag: "Live", color: "from-purple-500 to-pink-500" },
-                                    { type: "1", name: "Custom Template", desc: "Server-stored HTML/CSS templates with variable injection", tag: "Upcoming", color: "from-amber-500 to-orange-500" },
-                                    { type: "-1", name: "Browser Push", desc: "Native OS push notifications via Web Push API & service worker", tag: "Upcoming", color: "from-emerald-500 to-teal-500" },
+                                    { type: "0", name: "Glassmorphism", desc: "Frosted-glass card with rich media, stacking, tag dedup, and dark mode. Primary renderer in v0.0.3.", tag: "Live" },
+                                    { type: "2", name: "Glassmorphism (Compat)", desc: "Backward compatible alias — maps to Type 0. Both render identically.", tag: "Live" },
+                                    { type: "1", name: "Custom Template", desc: "Server-stored HTML/CSS templates with variable injection", tag: "Upcoming" },
+                                    { type: "-1", name: "Browser Push", desc: "Native OS push notifications via Web Push API & service worker", tag: "Upcoming" },
                                 ].map((item) => (
-                                    <div key={item.type} className="rounded-xl border border-border/50 bg-card/80 p-5 hover:shadow-md transition-shadow">
+                                    <div key={item.type} className="rounded-xl border bg-card shadow-xs p-5 hover:shadow-md transition-shadow">
                                         <div className="flex items-center justify-between mb-3">
-                                            <span className={`text-xs font-bold bg-gradient-to-r ${item.color} bg-clip-text text-transparent`}>TYPE {item.type}</span>
+                                            <span className={"font-mono text-xs font-semibold text-primary"}>TYPE {item.type}</span>
                                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
-                                                item.tag === "Live" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                                item.tag === "Live" ? "bg-success/15 text-foreground" : "bg-warning/15 text-foreground"
                                             }`}>{item.tag}</span>
                                         </div>
                                         <h3 className="text-sm font-semibold text-foreground mb-1">{item.name}</h3>
@@ -547,8 +547,8 @@ const PingletDocs = () => {
                             {/* ── Type 0 Detailed Guide ── */}
                             <div className="mt-10 pt-10 border-t border-border/30">
                                 <div className="flex items-center gap-2 mb-2">
-                                    <span className="text-xs font-bold bg-gradient-to-r from-blue-500 to-cyan-500 bg-clip-text text-transparent">TYPE 0</span>
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Live</span>
+                                    <span className="font-mono text-xs font-semibold text-primary">TYPE 0</span>
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-success/15 text-foreground">Live</span>
                                 </div>
                                 <h3 className="text-xl font-bold text-foreground mb-2">Glassmorphism Notification</h3>
                                 <p className="text-sm text-muted-foreground mb-6">
@@ -557,21 +557,21 @@ const PingletDocs = () => {
                                 <div className="space-y-6">
                                     <CodeBlock code={`POST /api/v1/notifications/send\n\n{\n  "projectId": "your-project-id",\n  "type": "0",\n  "body": {\n    "title": "New Message",\n    "description": "You have 3 unread messages",\n    "icon": "🔔",\n    "logo": "https://cdn.example.com/logo.png",\n    "url": "https://example.com/inbox",\n    "media": { "type": "image", "src": "https://cdn.example.com/banner.jpg" },\n    "buttons": [\n      { "text": "View", "action": "redirect", "src": "https://..." },\n      { "text": "Dismiss", "action": "close" }\n    ]\n  }\n}`} lang="json" />
 
-                                    <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                    <div className="rounded-xl border bg-card shadow-xs p-5">
                                         <h4 className="text-sm font-semibold text-foreground mb-3">Body Fields</h4>
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-xs">
                                                 <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Field</th><th className="pb-2 pr-4 font-medium text-foreground">Required</th><th className="pb-2 font-medium text-foreground">Notes</th></tr></thead>
                                                 <tbody className="divide-y divide-border/30">
                                                     {[["title","Yes","Min 3 chars"],["description","No","Body text"],["icon","No","URL, emoji, SVG, or base64"],["logo","No","URL to an image. Used as fallback if no icon."],["url","No","Click-through URL (must be valid)"],["media","No","{type, src} — type: image|video|audio|iframe"],["buttons","No","Array, max 3 buttons"]].map(([f,r,n],i)=>(
-                                                        <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-primary">{f}</code></td><td className="py-2 pr-4"><span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${r==="Yes"?"bg-red-500/10 text-red-500":"bg-muted text-muted-foreground"}`}>{r}</span></td><td className="py-2 text-muted-foreground">{n}</td></tr>
+                                                        <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-primary">{f}</code></td><td className="py-2 pr-4"><span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${r==="Yes"?"bg-destructive/10 text-foreground":"bg-muted text-muted-foreground"}`}>{r}</span></td><td className="py-2 text-muted-foreground">{n}</td></tr>
                                                     ))}
                                                 </tbody>
                                             </table>
                                         </div>
                                     </div>
 
-                                    <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                    <div className="rounded-xl border bg-card shadow-xs p-5">
                                         <h4 className="text-sm font-semibold text-foreground mb-3">What Happens</h4>
                                         <ol className="space-y-1.5 text-xs text-muted-foreground list-decimal list-inside">
                                             <li>SSE delivers to all connected clients for this projectId</li>
@@ -593,42 +593,42 @@ const PingletDocs = () => {
                         {/* ── Type 2 — Glassmorphism HTML ── */}
                         <section data-section="type-2" className="scroll-mt-24">
                             <div className="flex items-center gap-2 mb-2">
-                                <span className="text-xs font-bold bg-gradient-to-r from-purple-500 to-pink-500 bg-clip-text text-transparent">TYPE 2</span>
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Live</span>
+                                <span className="font-mono text-xs font-semibold text-primary">TYPE 2</span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-success/15 text-foreground">Live</span>
                             </div>
-                            <h2 className="text-2xl font-bold text-foreground mb-2">Glassmorphism (Backward Compatible)</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-2">Glassmorphism (Backward Compatible)</h2>
                             <p className="text-muted-foreground mb-6">
                                 Type 2 is a backward compatible alias — in v0.0.3, it renders identically to Type 0 via <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">showHtmlNotification()</code>. Use Type 0 for new integrations. Existing Type 2 payloads will continue to work.
                             </p>
                             <div className="space-y-6">
                                 <CodeBlock code={`POST /api/v1/notifications/send\n\n{\n  "projectId": "your-project-id",\n  "type": "2",\n  "body": {\n    "title": "Flash Sale 🔥",\n    "description": "50% off all items.",\n    "icon": "https://cdn.example.com/icon.png",\n    "url": "https://example.com/sale",\n    "media": { "type": "image", "src": "https://cdn.example.com/hero.jpg" },\n    "buttons": [\n      { "text": "Shop", "action": "redirect", "src": "https://..." },\n      { "text": "Track", "action": "event", "event": "sale:click", "data": {} },\n      { "text": "Close", "action": "close" }\n    ]\n  }\n}`} lang="json" />
 
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Body Fields</h4>
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-xs">
                                             <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Field</th><th className="pb-2 pr-4 font-medium text-foreground">Required</th><th className="pb-2 font-medium text-foreground">Notes</th></tr></thead>
                                             <tbody className="divide-y divide-border/30">
                                                 {[["title","Yes","Min 3 chars"],["description","No","Body text"],["icon","No","URL allowed for type 2 (unlike type 0)"],["url","No","Click-through URL"],["media","No","{type, src} — image, video, audio, or iframe"],["buttons","No","Array, max 3 buttons"]].map(([f,r,n],i)=>(
-                                                    <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-primary">{f}</code></td><td className="py-2 pr-4"><span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${r==="Yes"?"bg-red-500/10 text-red-500":"bg-muted text-muted-foreground"}`}>{r}</span></td><td className="py-2 text-muted-foreground">{n}</td></tr>
+                                                    <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-primary">{f}</code></td><td className="py-2 pr-4"><span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${r==="Yes"?"bg-destructive/10 text-foreground":"bg-muted text-muted-foreground"}`}>{r}</span></td><td className="py-2 text-muted-foreground">{n}</td></tr>
                                                 ))}
                                             </tbody>
                                         </table>
                                     </div>
                                 </div>
 
-                                <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-5">
+                                <div className="rounded-xl border border-info/30 bg-info/5 p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">v0.0.3 — Type 2 = Type 0</h4>
                                     <ul className="space-y-1.5 text-xs text-muted-foreground">
-                                        <li className="flex gap-2"><span className="text-blue-500 shrink-0">•</span>Both types use the same <code className="text-primary">showHtmlNotification()</code> renderer</li>
-                                        <li className="flex gap-2"><span className="text-blue-500 shrink-0">•</span>Type 2 exists for backward compatibility — no functional difference</li>
-                                        <li className="flex gap-2"><span className="text-blue-500 shrink-0">•</span>Same body schema, same overrides, same rendering</li>
-                                        <li className="flex gap-2"><span className="text-blue-500 shrink-0">•</span>Use Type 0 for all new integrations</li>
-                                        <li className="flex gap-2"><span className="text-blue-500 shrink-0">•</span>Old toast/variant system was removed in v0.0.3</li>
+                                        <li className="flex gap-2"><span className="text-info shrink-0">•</span>Both types use the same <code className="text-primary">showHtmlNotification()</code> renderer</li>
+                                        <li className="flex gap-2"><span className="text-info shrink-0">•</span>Type 2 exists for backward compatibility — no functional difference</li>
+                                        <li className="flex gap-2"><span className="text-info shrink-0">•</span>Same body schema, same overrides, same rendering</li>
+                                        <li className="flex gap-2"><span className="text-info shrink-0">•</span>Use Type 0 for all new integrations</li>
+                                        <li className="flex gap-2"><span className="text-info shrink-0">•</span>Old toast/variant system was removed in v0.0.3</li>
                                     </ul>
                                 </div>
 
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">What Happens</h4>
                                     <ol className="space-y-1.5 text-xs text-muted-foreground list-decimal list-inside">
                                         <li>SSE delivers the payload</li>
@@ -650,34 +650,34 @@ const PingletDocs = () => {
                         {/* ── Type -1 — Browser Push ── */}
                         <section data-section="type--1" className="scroll-mt-24">
                             <div className="flex items-center gap-2 mb-2">
-                                <span className="text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 bg-clip-text text-transparent">TYPE -1</span>
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400">Upcoming</span>
+                                <span className="font-mono text-xs font-semibold text-primary">TYPE -1</span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-warning/15 text-foreground">Upcoming</span>
                             </div>
-                            <h2 className="text-2xl font-bold text-foreground mb-2">Browser Push Notification</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-2">Browser Push Notification</h2>
                             <p className="text-muted-foreground mb-4">
                                 Notifications delivered via Web Push API → Service Worker → native OS notification. Reaches users even when the tab is closed. Requires user&apos;s push permission grant.
                             </p>
-                            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 mb-6">
+                            <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 mb-6">
                                 <p className="text-xs text-muted-foreground"><strong className="text-foreground">Important:</strong> Uses <code className="text-primary">data</code> field (NOT <code className="text-primary">body</code>). Follows browser Notification API spec. Max 2 action buttons (browser limitation). Queued via BullMQ on backend (not SSE).</p>
                             </div>
                             <div className="space-y-6">
                                 <CodeBlock code={`POST /api/v1/notifications/send\n\n{\n  "projectId": "your-project-id",\n  "type": "-1",\n  "data": {\n    "title": "Order Shipped",\n    "body": "Your package is on the way.",\n    "icon": "https://cdn.example.com/icon.png",\n    "badge": "https://cdn.example.com/badge.png",\n    "image": "https://cdn.example.com/hero.jpg",\n    "tag": "order-123",\n    "requireInteraction": true,\n    "silent": false,\n    "renotify": false,\n    "dir": "ltr",\n    "timestamp": 1711000000000,\n    "vibrate": [200, 100, 200],\n    "data": {\n      "url": "https://example.com/track/123",\n      "duration": 5000\n    },\n    "actions": [\n      { "action": "view", "title": "View Order", "icon": "..." },\n      { "action": "dismiss", "title": "Dismiss" }\n    ]\n  }\n}`} lang="json" />
 
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Data Fields</h4>
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-xs">
                                             <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Field</th><th className="pb-2 pr-4 font-medium text-foreground">Required</th><th className="pb-2 font-medium text-foreground">Notes</th></tr></thead>
                                             <tbody className="divide-y divide-border/30">
                                                 {[["title","Yes","1-100 chars"],["body","No","Max 500 chars"],["icon","No","URL — notification icon"],["badge","No","URL — small overlay (Android)"],["image","No","URL — large hero image"],["tag","No","Dedup — same tag replaces previous"],["requireInteraction","No","true = stays until user clicks"],["silent","No","true = no sound/vibration"],["renotify","No","true = re-alert even if same tag"],["dir","No","\"auto\" | \"ltr\" | \"rtl\""],["timestamp","No","Unix ms — shown as time"],["vibrate","No","Array of vibration durations"],["data.url","No","URL opened on click"],["actions","No","Max 2 action buttons (browser limit)"]].map(([f,r,n],i)=>(
-                                                    <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-primary">{f}</code></td><td className="py-2 pr-4"><span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${r==="Yes"?"bg-red-500/10 text-red-500":"bg-muted text-muted-foreground"}`}>{r}</span></td><td className="py-2 text-muted-foreground">{n}</td></tr>
+                                                    <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-primary">{f}</code></td><td className="py-2 pr-4"><span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${r==="Yes"?"bg-destructive/10 text-foreground":"bg-muted text-muted-foreground"}`}>{r}</span></td><td className="py-2 text-muted-foreground">{n}</td></tr>
                                                 ))}
                                             </tbody>
                                         </table>
                                     </div>
                                 </div>
 
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Prerequisite</h4>
                                     <p className="text-xs text-muted-foreground">
                                         The browser must have push subscription registered. The SDK does this automatically via <code className="text-primary">askNotificationPermission()</code> on load. If the user denied permission, push won&apos;t work.
@@ -689,31 +689,31 @@ const PingletDocs = () => {
                         {/* ── Type 1 — Custom Template ── */}
                         <section data-section="type-1" className="scroll-mt-24">
                             <div className="flex items-center gap-2 mb-2">
-                                <span className="text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text text-transparent">TYPE 1</span>
-                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400">Upcoming</span>
+                                <span className="font-mono text-xs font-semibold text-primary">TYPE 1</span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-warning/15 text-foreground">Upcoming</span>
                             </div>
-                            <h2 className="text-2xl font-bold text-foreground mb-2">Custom Template Notification</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-2">Custom Template Notification</h2>
                             <p className="text-muted-foreground mb-4">
                                 Server-stored templates created in the dashboard. Pass data to fill template placeholders. Useful for consistent, reusable notification formats.
                             </p>
-                            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 mb-6">
+                            <div className="rounded-xl border border-warning/30 bg-warning/5 p-4 mb-6">
                                 <p className="text-xs text-muted-foreground"><strong className="text-foreground">Important:</strong> Requires <code className="text-primary">template_id</code> AND <code className="text-primary">custom_template</code>. Must NOT include <code className="text-primary">body</code> or <code className="text-primary">data</code>. Template must be pre-loaded (via <code className="text-primary">data-templates=&quot;1,42&quot;</code> or loadAllTemplates).</p>
                             </div>
                             <div className="space-y-6">
                                 <CodeBlock code={`POST /api/v1/notifications/send\n\n{\n  "projectId": "your-project-id",\n  "type": "1",\n  "template_id": "42",\n  "custom_template": {\n    "user_name": "John Doe",\n    "order_total": "$49.99",\n    "action_url": "https://example.com/orders/123",\n    "product_image": "https://cdn.example.com/product.jpg"\n  }\n}`} lang="json" />
 
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Rules</h4>
                                     <ul className="space-y-1.5 text-xs text-muted-foreground">
-                                        <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span><code className="text-primary">template_id</code> must be a string matching an existing template</li>
-                                        <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span><code className="text-primary">custom_template</code> is a key-value object — any shape, depends on template</li>
-                                        <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span><code className="text-primary">body</code> must NOT be present when type is &quot;1&quot;</li>
-                                        <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span><code className="text-primary">data</code> must NOT be present when type is &quot;1&quot;</li>
-                                        <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span><code className="text-primary">variant</code> must NOT be present when type is &quot;1&quot;</li>
+                                        <li className="flex gap-2"><span className="text-warning shrink-0">•</span><code className="text-primary">template_id</code> must be a string matching an existing template</li>
+                                        <li className="flex gap-2"><span className="text-warning shrink-0">•</span><code className="text-primary">custom_template</code> is a key-value object — any shape, depends on template</li>
+                                        <li className="flex gap-2"><span className="text-warning shrink-0">•</span><code className="text-primary">body</code> must NOT be present when type is &quot;1&quot;</li>
+                                        <li className="flex gap-2"><span className="text-warning shrink-0">•</span><code className="text-primary">data</code> must NOT be present when type is &quot;1&quot;</li>
+                                        <li className="flex gap-2"><span className="text-warning shrink-0">•</span><code className="text-primary">variant</code> must NOT be present when type is &quot;1&quot;</li>
                                     </ul>
                                 </div>
 
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">What Happens</h4>
                                     <ol className="space-y-1.5 text-xs text-muted-foreground list-decimal list-inside">
                                         <li>SSE delivers {'{'} type: &quot;1&quot;, template_id, custom_template {'}'}</li>
@@ -727,22 +727,23 @@ const PingletDocs = () => {
 
                         {/* ── API Reference ── */}
                         <section data-section="api-ref" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-2">API Reference</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-2">API Reference</h2>
                             <p className="text-muted-foreground mb-6">Send notifications via the Pinglet REST API. Rate limit: 30 requests/minute.</p>
 
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-6 mb-6">
+                            <div className="rounded-xl border bg-card shadow-xs p-6 mb-6">
                                 <div className="flex items-center gap-2 mb-4">
-                                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">POST</span>
+                                    <span className="text-xs font-bold text-foreground bg-success/15 px-2 py-0.5 rounded">POST</span>
                                     <code className="text-sm font-mono text-foreground">https://pinglet.enjoys.in/api/v1/notifications/send</code>
                                 </div>
                                 <h3 className="text-sm font-semibold mb-3">Headers</h3>
-                                <CodeBlock code={`{\n  "Content-Type": "application/json",\n  "X-Project-ID": "your-project-id",\n  "X-Pinglet-Version": "1.0.5"\n}`} lang="json" />
+                                <CodeBlock code={`{\n  "Content-Type": "application/json",\n  "x-pinglet-secret": "YOUR_PROJECT_SECRET",\n  "X-Pinglet-Version": "1.0.5"\n}`} lang="json" />
+                                <p className="mt-3 text-xs text-muted-foreground"><code className="font-mono text-foreground">x-pinglet-secret</code> is a server-side key found on your project page. Never ship it in browser code.</p>
                             </div>
                         </section>
 
                         {/* ── Payload Schemas (Tabs) ── */}
                         <section data-section="api-schemas" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-2">Payload Schemas</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-2">Payload Schemas</h2>
                             <p className="text-muted-foreground mb-6">Request body schemas for each notification type.</p>
 
                             <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ExampleKey | "events")} className="w-full">
@@ -750,19 +751,19 @@ const PingletDocs = () => {
                                     {(Object.entries(examples) as [ExampleKey, typeof examples[ExampleKey]][]).map(([key, val]) => (
                                         <TabsTrigger key={key} value={key} className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm text-sm gap-2">
                                             {val.label}
-                                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${val.tag === "Live" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"}`}>{val.tag}</span>
+                                            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${val.tag === "Live" ? "bg-success/15 text-foreground" : "bg-warning/15 text-foreground"}`}>{val.tag}</span>
                                         </TabsTrigger>
                                     ))}
                                     <TabsTrigger value="events" className="rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm text-sm gap-2">
                                         Custom Events
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400">Guide</span>
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-info/15 text-foreground">Guide</span>
                                     </TabsTrigger>
                                 </TabsList>
 
                 {(Object.entries(examples) as [ExampleKey, typeof examples[ExampleKey]][]).map(([key, val]) => (
                     <TabsContent key={key} value={key} className="mt-6 space-y-6">
                         {/* Description card */}
-                        <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6">
+                        <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6">
                             <div className="flex items-start gap-3 mb-4">
                                 <div className="p-2 rounded-lg bg-primary/10 shrink-0">
                                     <Zap className="w-4 h-4 text-primary" />
@@ -775,7 +776,7 @@ const PingletDocs = () => {
 
                             {/* Endpoint */}
                             <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-4 py-2.5 border border-border/50">
-                                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
+                                <span className="text-xs font-bold text-foreground bg-success/15 px-2 py-0.5 rounded">
                                     {val.method}
                                 </span>
                                 <code className="text-sm font-mono text-foreground break-all">{val.endpoint}</code>
@@ -786,7 +787,7 @@ const PingletDocs = () => {
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             {/* Left: Headers + Request */}
                             <div className="space-y-6">
-                                <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                                <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                     <div className="flex items-center gap-2">
                                         <Code2 className="w-4 h-4 text-primary" />
                                         <h3 className="text-sm font-semibold text-foreground">Headers</h3>
@@ -794,7 +795,7 @@ const PingletDocs = () => {
                                     <CodeBlock code={JSON.stringify(val.headers, null, 2)} lang="json" />
                                 </div>
 
-                                <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                                <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2">
                                             <Send className="w-4 h-4 text-primary" />
@@ -804,9 +805,9 @@ const PingletDocs = () => {
                                     <CodeBlock code={JSON.stringify(val.request, null, 2)} lang="json" />
                                 </div>
 
-                                <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                                <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                     <div className="flex items-center gap-2">
-                                        <Check className="w-4 h-4 text-emerald-500" />
+                                        <Check className="w-4 h-4 text-success" />
                                         <h3 className="text-sm font-semibold text-foreground">Response</h3>
                                     </div>
                                     <CodeBlock code={JSON.stringify(val.response, null, 2)} lang="json" />
@@ -814,7 +815,7 @@ const PingletDocs = () => {
                             </div>
 
                             {/* Right: Schema */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6">
                                 <div className="flex items-center gap-2 mb-5">
                                     <BookOpen className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">Request Schema</h3>
@@ -826,7 +827,7 @@ const PingletDocs = () => {
                                                 <code className="text-xs font-mono font-medium text-foreground">{field.name}</code>
                                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">{field.type}</span>
                                                 {field.required && (
-                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/10 text-red-500 font-medium">required</span>
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-destructive/10 text-foreground font-medium">required</span>
                                                 )}
                                             </div>
                                             <p className="text-xs text-muted-foreground">{field.desc}</p>
@@ -841,10 +842,10 @@ const PingletDocs = () => {
                 {/* ── Custom Events Guide ── */}
                 <TabsContent value="events" className="mt-6 space-y-6">
                     {/* Overview */}
-                    <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6">
+                    <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6">
                         <div className="flex items-start gap-3 mb-4">
-                            <div className="p-2 rounded-lg bg-blue-500/10 shrink-0">
-                                <Zap className="w-4 h-4 text-blue-500" />
+                            <div className="p-2 rounded-lg bg-info/10 shrink-0">
+                                <Zap className="w-4 h-4 text-info" />
                             </div>
                             <div>
                                 <h2 className="text-lg font-semibold text-foreground">Custom Event Button Action</h2>
@@ -869,7 +870,7 @@ const PingletDocs = () => {
                         {/* Left Column */}
                         <div className="space-y-6">
                             {/* Event Button Schema */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6">
                                 <div className="flex items-center gap-2 mb-5">
                                     <Code2 className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">Event Button Schema</h3>
@@ -886,7 +887,7 @@ const PingletDocs = () => {
                                                 <code className="text-xs font-mono font-medium text-foreground">{field.name}</code>
                                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">{field.type}</span>
                                                 {field.required && (
-                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/10 text-red-500 font-medium">required</span>
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-destructive/10 text-foreground font-medium">required</span>
                                                 )}
                                             </div>
                                             <p className="text-xs text-muted-foreground">{field.desc}</p>
@@ -896,7 +897,7 @@ const PingletDocs = () => {
                             </div>
 
                             {/* All Button Actions Reference */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6">
                                 <div className="flex items-center gap-2 mb-5">
                                     <BookOpen className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">All Button Actions</h3>
@@ -918,7 +919,6 @@ const PingletDocs = () => {
                                                 ["reload", "—", "Reloads the page"],
                                                 ["close", "—", "Dismisses the notification"],
                                                 ["event", "event (string)", "Fires CustomEvent on window"],
-                                                ["onClick", "onClick (fn string)", "Evaluates inline function"],
                                             ].map(([action, required, behavior], i) => (
                                                 <tr key={i}>
                                                     <td className="py-2 pr-4">
@@ -934,7 +934,7 @@ const PingletDocs = () => {
                             </div>
 
                             {/* Example: Add to Cart */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                 <div className="flex items-center gap-2">
                                     <Send className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">Example: Add to Cart</h3>
@@ -955,7 +955,7 @@ const PingletDocs = () => {
                             </div>
 
                             {/* Example: Multiple Event Buttons */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                 <div className="flex items-center gap-2">
                                     <Send className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">Example: Multiple Event Buttons</h3>
@@ -979,7 +979,7 @@ const PingletDocs = () => {
                         {/* Right Column */}
                         <div className="space-y-6">
                             {/* Frontend Listener */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                 <div className="flex items-center gap-2">
                                     <Code2 className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">Frontend Listener</h3>
@@ -992,7 +992,7 @@ const PingletDocs = () => {
                             </div>
 
                             {/* React / SPA Usage */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                 <div className="flex items-center gap-2">
                                     <Code2 className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">React / SPA Usage</h3>
@@ -1004,7 +1004,7 @@ const PingletDocs = () => {
                             </div>
 
                             {/* More Use Cases */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                 <div className="flex items-center gap-2">
                                     <Zap className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">Use Cases</h3>
@@ -1028,32 +1028,32 @@ const PingletDocs = () => {
                             </div>
 
                             {/* Important Notes */}
-                            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 backdrop-blur-sm p-6 space-y-3">
+                            <div className="rounded-2xl border border-warning/30 bg-warning/5 backdrop-blur-sm p-6 space-y-3">
                                 <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                                    <span className="text-amber-500">&#9888;</span> Important Notes
+                                    <span className="text-warning">&#9888;</span> Important Notes
                                 </h3>
                                 <ul className="space-y-2 text-xs text-muted-foreground">
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>You <strong>must</strong> register your listener — the SDK only fires the event</li>
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Works with Type 0 (toast), Type 1 (template), and Type 2 (glassmorphism)</li>
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Notification auto-dismisses after the event is dispatched</li>
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Max 3 buttons per notification — any combination of actions is allowed</li>
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Don&apos;t put sensitive data (passwords, tokens) in the payload — it&apos;s visible in the notification</li>
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Use namespaced names like &quot;app:action&quot; or &quot;pinglet:action&quot; to avoid collisions</li>
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>The <code className="px-1 py-0.5 rounded bg-muted text-foreground">data</code> field accepts any JSON type: object, array, string, number</li>
-                                    <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Backend validates: action must be &quot;event&quot;, event must be a string, data is optional</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>You <strong>must</strong> register your listener — the SDK only fires the event</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Works with Type 0 (toast), Type 1 (template), and Type 2 (glassmorphism)</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Notification auto-dismisses after the event is dispatched</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Max 3 buttons per notification — any combination of actions is allowed</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Don&apos;t put sensitive data (passwords, tokens) in the payload — it&apos;s visible in the notification</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Use namespaced names like &quot;app:action&quot; or &quot;pinglet:action&quot; to avoid collisions</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>The <code className="px-1 py-0.5 rounded bg-muted text-foreground">data</code> field accepts any JSON type: object, array, string, number</li>
+                                    <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Backend validates: action must be &quot;event&quot;, event must be a string, data is optional</li>
                                 </ul>
                             </div>
 
                             {/* Valid / Invalid Quick Ref */}
-                            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm p-6 space-y-4">
+                            <div className="rounded-xl border bg-card shadow-xs backdrop-blur-sm p-6 space-y-4">
                                 <h3 className="text-sm font-semibold text-foreground">Quick Reference</h3>
                                 <div className="space-y-3">
                                     <div>
-                                        <p className="text-[10px] font-medium text-emerald-500 uppercase tracking-wider mb-2">Valid Payloads</p>
+                                        <p className="text-[10px] font-medium text-foreground uppercase tracking-wider mb-2">Valid Payloads</p>
                                         <CodeBlock code={`// Minimal — just event name\n{ "text": "Click Me", "action": "event", "event": "app:clicked" }\n\n// With object data\n{ "text": "Buy", "action": "event", "event": "shop:buy", "data": { "id": 1 } }\n\n// With array data\n{ "text": "Select", "action": "event", "event": "bulk:select", "data": [1, 2, 3] }`} lang="json" />
                                     </div>
                                     <div>
-                                        <p className="text-[10px] font-medium text-red-500 uppercase tracking-wider mb-2">Invalid (Rejected)</p>
+                                        <p className="text-[10px] font-medium text-foreground uppercase tracking-wider mb-2">Invalid (Rejected)</p>
                                         <CodeBlock code={`// Missing "event" field\n{ "text": "Click", "action": "event" }\n\n// "event" is not a string\n{ "text": "Click", "action": "event", "event": 123 }\n\n// Wrong action type\n{ "text": "Click", "action": "customEvent", "event": "x" }`} lang="json" />
                                     </div>
                                 </div>
@@ -1066,13 +1066,13 @@ const PingletDocs = () => {
 
                         {/* ── Custom Events Guide ── */}
                         <section data-section="custom-events" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Custom Events</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Custom Events</h2>
                             <p className="text-muted-foreground mb-6">
                                 Trigger real DOM CustomEvents on the user&apos;s browser when they click a notification button.
                                 Your frontend JavaScript listens for the event and executes any logic — add to cart, open modal, track conversion, and more.
                             </p>
 
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-6 mb-6">
+                            <div className="rounded-xl border bg-card shadow-xs p-6 mb-6">
                                 <h3 className="text-sm font-semibold text-foreground mb-3">How It Works</h3>
                                 <div className="bg-muted/50 rounded-lg p-4 border border-border/50 text-xs font-mono leading-relaxed text-muted-foreground">
                                     1. Backend sends notification with button → action: &quot;event&quot;<br />
@@ -1085,7 +1085,7 @@ const PingletDocs = () => {
 
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                 <div className="space-y-6">
-                                    <div className="rounded-xl border border-border/50 bg-card/80 p-6">
+                                    <div className="rounded-xl border bg-card shadow-xs p-6">
                                         <h3 className="text-sm font-semibold text-foreground mb-4">Event Button Schema</h3>
                                         <div className="space-y-0 divide-y divide-border/40">
                                             {[
@@ -1098,7 +1098,7 @@ const PingletDocs = () => {
                                                     <div className="flex items-center gap-2 mb-1 flex-wrap">
                                                         <code className="text-xs font-mono font-medium text-foreground">{field.name}</code>
                                                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">{field.type}</span>
-                                                        {field.required && <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/10 text-red-500 font-medium">required</span>}
+                                                        {field.required && <span className="text-[10px] px-1.5 py-0.5 rounded bg-destructive/10 text-foreground font-medium">required</span>}
                                                     </div>
                                                     <p className="text-xs text-muted-foreground">{field.desc}</p>
                                                 </div>
@@ -1106,7 +1106,7 @@ const PingletDocs = () => {
                                         </div>
                                     </div>
 
-                                    <div className="rounded-xl border border-border/50 bg-card/80 p-6 space-y-4">
+                                    <div className="rounded-xl border bg-card shadow-xs p-6 space-y-4">
                                         <h3 className="text-sm font-semibold text-foreground">Example Payload</h3>
                                         <CodeBlock code={JSON.stringify({
                                             type: "2",
@@ -1124,26 +1124,26 @@ const PingletDocs = () => {
                                 </div>
 
                                 <div className="space-y-6">
-                                    <div className="rounded-xl border border-border/50 bg-card/80 p-6 space-y-4">
+                                    <div className="rounded-xl border bg-card shadow-xs p-6 space-y-4">
                                         <h3 className="text-sm font-semibold text-foreground">Frontend Listener (HTML)</h3>
                                         <CodeBlock code={`<script>\n  window.addEventListener("pinglet:addToCart", function (e) {\n    console.log("Payload:", e.detail);\n    addItemToCart(e.detail.productId, e.detail.quantity);\n  });\n</script>`} lang="html" />
                                     </div>
 
-                                    <div className="rounded-xl border border-border/50 bg-card/80 p-6 space-y-4">
+                                    <div className="rounded-xl border bg-card shadow-xs p-6 space-y-4">
                                         <h3 className="text-sm font-semibold text-foreground">React / SPA Usage</h3>
                                         <CodeBlock code={`useEffect(() => {\n  const handler = (e: CustomEvent) => {\n    console.log("Event data:", e.detail);\n  };\n  window.addEventListener("pinglet:addToCart", handler);\n  return () => window.removeEventListener("pinglet:addToCart", handler);\n}, []);`} lang="tsx" />
                                     </div>
 
-                                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-6">
+                                    <div className="rounded-xl border border-warning/30 bg-warning/5 p-6">
                                         <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-3">
-                                            <span className="text-amber-500">&#9888;</span> Important Notes
+                                            <span className="text-warning">&#9888;</span> Important Notes
                                         </h3>
                                         <ul className="space-y-2 text-xs text-muted-foreground">
-                                            <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Register your listener — the SDK only fires the event</li>
-                                            <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Works with Type 0, Type 1, and Type 2</li>
-                                            <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Max 3 buttons per notification</li>
-                                            <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Use namespaced names like &quot;app:action&quot; to avoid collisions</li>
-                                            <li className="flex gap-2"><span className="text-amber-500 shrink-0">•</span>Don&apos;t put sensitive data in the payload</li>
+                                            <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Register your listener — the SDK only fires the event</li>
+                                            <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Works with Type 0, Type 1, and Type 2</li>
+                                            <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Max 3 buttons per notification</li>
+                                            <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Use namespaced names like &quot;app:action&quot; to avoid collisions</li>
+                                            <li className="flex gap-2"><span className="text-warning shrink-0">•</span>Don&apos;t put sensitive data in the payload</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -1152,8 +1152,8 @@ const PingletDocs = () => {
 
                         {/* ── Button Actions ── */}
                         <section data-section="button-actions" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Button Actions Reference</h2>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-6">
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Button Actions Reference</h2>
+                            <div className="rounded-xl border bg-card shadow-xs p-6">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-sm">
                                         <thead>
@@ -1171,7 +1171,6 @@ const PingletDocs = () => {
                                                 ["reload", "—", "Reloads the page"],
                                                 ["close", "—", "Dismisses the notification"],
                                                 ["event", "event (string)", "Fires CustomEvent on window"],
-                                                ["onClick", "onClick (fn string)", "Evaluates inline function"],
                                             ].map(([action, required, behavior], i) => (
                                                 <tr key={i}>
                                                     <td className="py-2.5 pr-4"><code className="text-xs font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary">{action}</code></td>
@@ -1187,11 +1186,11 @@ const PingletDocs = () => {
 
                         {/* ── Overrides ── */}
                         <section data-section="overrides" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Overrides & Config</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Overrides & Config</h2>
                             <p className="text-muted-foreground mb-6">
                                 Customize notification appearance and behavior per-request using the <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">overrides</code> object.
                             </p>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-6">
+                            <div className="rounded-xl border bg-card shadow-xs p-6">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-sm">
                                         <thead>
@@ -1234,12 +1233,12 @@ const PingletDocs = () => {
 
                         {/* ── Full API Schema ── */}
                         <section data-section="full-schema" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Full API Schema Reference</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Full API Schema Reference</h2>
                             <p className="text-muted-foreground mb-6">
                                 Top-level schema for <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">POST /api/v1/notifications/send</code>. Rate limit: 30 req/min.
                             </p>
                             <CodeBlock code={`{\n  "projectId":       "string (exactly 24 chars)",   // REQUIRED\n  "type":            "\"-1\" | \"0\" | \"1\" | \"2\"",       // REQUIRED\n  "variant":         "string",                      // optional (type 0 only)\n  "tag":             "string",                      // optional\n  "overrides":       "OverridesObject",              // optional (premium only)\n  "body":            "BodyObject",                   // required for type 0 & 2\n  "data":            "BrowserPushObject",             // required for type -1\n  "custom_template": "Record<string, any>",          // required for type 1\n  "template_id":     "string"                        // required for type 1\n}`} lang="json" />
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5 mt-6">
+                            <div className="rounded-xl border bg-card shadow-xs p-5 mt-6">
                                 <h4 className="text-sm font-semibold text-foreground mb-3">Validation Rules</h4>
                                 <ul className="space-y-1.5 text-xs text-muted-foreground">
                                     <li className="flex gap-2"><span className="text-primary shrink-0">•</span>type &quot;0&quot; → body required, no template_id/custom_template</li>
@@ -1249,20 +1248,20 @@ const PingletDocs = () => {
                                 </ul>
                             </div>
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
-                                    <h4 className="text-sm font-semibold text-foreground mb-3">Body Object (type 0 &amp; 2)</h4>
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
+                                    <h4 className="text-sm font-semibold text-foreground mb-3">Body Object (type 0 & 2)</h4>
                                     <CodeBlock code={`{\n  "title":       "string (min 3 chars)",  // REQUIRED\n  "description": "string",\n  "icon":        "string",               // emoji/base64 (type 0), URL (type 2)\n  "logo":        "string",               // type 0 only\n  "url":         "string (valid URL)",\n  "media":       { "type": "image|video|audio|iframe", "src": "url" },\n  "buttons":     "ButtonSchema[] (max 3)"\n}`} lang="json" />
                                 </div>
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Button Schema (discriminated union)</h4>
-                                    <CodeBlock code={`// redirect / link\n{ "text": "View", "action": "redirect", "src": "https://..." }\n\n// reload / close\n{ "text": "Refresh", "action": "reload" }\n{ "text": "Dismiss", "action": "close" }\n\n// alert\n{ "text": "Alert", "action": "alert", "src": "Message text" }\n\n// event\n{ "text": "Track", "action": "event", "event": "my-event", "data": {} }\n\n// onClick (advanced)\n{ "text": "Run", "action": "onClick", "onClick": "() => ..." }`} lang="json" />
+                                    <CodeBlock code={`// redirect / link\n{ "text": "View", "action": "redirect", "src": "https://..." }\n\n// reload / close\n{ "text": "Refresh", "action": "reload" }\n{ "text": "Dismiss", "action": "close" }\n\n// alert\n{ "text": "Alert", "action": "alert", "src": "Message text" }\n\n// event\n{ "text": "Track", "action": "event", "event": "my-event", "data": {} }`} lang="json" />
                                 </div>
                             </div>
                         </section>
 
                         {/* ── Global Config ── */}
                         <section data-section="global-config" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Global Config</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Global Config</h2>
                             <p className="text-muted-foreground mb-6">
                                 When the SDK initializes, it fetches project config from the server. These settings are merged with SDK defaults. Premium overrides are applied per-notification.
                             </p>
@@ -1271,9 +1270,9 @@ const PingletDocs = () => {
 
                         {/* ── SSE Lifecycle ── */}
                         <section data-section="sse-lifecycle" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">SSE Connection &amp; Lifecycle</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">SSE Connection &amp; Lifecycle</h2>
                             <p className="text-muted-foreground mb-6">The SDK uses Server-Sent Events for real-time notification delivery.</p>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                            <div className="rounded-xl border bg-card shadow-xs p-5">
                                 <ol className="space-y-3 text-sm text-muted-foreground list-decimal list-inside">
                                     <li>SDK calls: <code className="text-primary text-xs">new EventSource({`\`\${endpoint}/sse?projectId=\${projectId}&pingletId=\${pingletId}\``})</code></li>
                                     <li>Server keeps connection alive with <code className="text-primary text-xs">:heartbeat\n\n</code> every 30s</li>
@@ -1289,8 +1288,8 @@ const PingletDocs = () => {
 
                         {/* ── Stacking & Queue ── */}
                         <section data-section="stacking" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Stacking &amp; Queue Behavior</h2>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Stacking &amp; Queue Behavior</h2>
+                            <div className="rounded-xl border bg-card shadow-xs p-5">
                                 <h4 className="text-sm font-semibold text-foreground mb-3">Glassmorphism (Type 0 &amp; 2 — unified renderer)</h4>
                                 <ul className="space-y-1.5 text-xs text-muted-foreground">
                                     <li>• maxVisible = 3 (default, configurable via config or overrides)</li>
@@ -1302,7 +1301,7 @@ const PingletDocs = () => {
                                     <li>• Hover pauses the auto-dismiss timer (always enabled in v0.0.3)</li>
                                 </ul>
                             </div>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5 mt-6">
+                            <div className="rounded-xl border bg-card shadow-xs p-5 mt-6">
                                 <h4 className="text-sm font-semibold text-foreground mb-3">Example — Fire 6 type 2 notifications rapidly</h4>
                                 <p className="text-xs text-muted-foreground">
                                     → 1, 2, 3 appear immediately (maxVisible = 3) → 4, 5, 6 go into queue → User dismisses #1 → #4 appears → User dismisses #2 → #5 appears → etc.
@@ -1312,9 +1311,9 @@ const PingletDocs = () => {
 
                         {/* ── Branding ── */}
                         <section data-section="branding" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Branding</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Branding</h2>
                             <p className="text-muted-foreground mb-6">Branding appears as a footer on all glassmorphism notifications (Type 0, 1, &amp; 2).</p>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                            <div className="rounded-xl border bg-card shadow-xs p-5">
                                 <ul className="space-y-1.5 text-xs text-muted-foreground">
                                     <li>• Each card has its own branding footer</li>
                                     <li>• Server provides branding HTML via project config</li>
@@ -1330,9 +1329,9 @@ const PingletDocs = () => {
 
                         {/* ── Dark Mode ── */}
                         <section data-section="dark-mode" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Dark Mode</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Dark Mode</h2>
                             <p className="text-muted-foreground mb-6">The SDK supports 3 theme modes.</p>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                            <div className="rounded-xl border bg-card shadow-xs p-5">
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-sm">
                                         <thead><tr className="border-b border-border/50 text-left"><th className="pb-3 pr-4 font-medium text-foreground">Mode</th><th className="pb-3 font-medium text-foreground">Behavior</th></tr></thead>
@@ -1344,7 +1343,7 @@ const PingletDocs = () => {
                                     </table>
                                 </div>
                             </div>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5 mt-4">
+                            <div className="rounded-xl border bg-card shadow-xs p-5 mt-4">
                                 <h4 className="text-sm font-semibold text-foreground mb-3">How It Works</h4>
                                 <ul className="space-y-1.5 text-xs text-muted-foreground">
                                     <li>• <strong>All in-app types:</strong> <code className="text-primary">.pn-dark</code> class added when dark = true — all sub-elements restyle including branding footer, media players, and buttons</li>
@@ -1359,9 +1358,9 @@ const PingletDocs = () => {
 
                         {/* ── Font & Image Caching ── */}
                         <section data-section="font-caching" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Font &amp; Image Caching</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Font &amp; Image Caching</h2>
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Font</h4>
                                     <ul className="space-y-1.5 text-xs text-muted-foreground">
                                         <li>• SDK injects Google Fonts Manrope (wght 200..800) via link rel=&quot;stylesheet&quot;</li>
@@ -1370,7 +1369,7 @@ const PingletDocs = () => {
                                         <li>• All SDK elements use <code className="text-primary">font-family: &apos;Manrope&apos;, sans-serif</code></li>
                                     </ul>
                                 </div>
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Image Caching</h4>
                                     <ul className="space-y-1.5 text-xs text-muted-foreground">
                                         <li>• Icon URLs are prefetched via <code className="text-primary">link rel=&quot;prefetch&quot;</code> (all in-app types)</li>
@@ -1380,7 +1379,7 @@ const PingletDocs = () => {
                                     </ul>
                                 </div>
                             </div>
-                            <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-5 mt-4">
+                            <div className="rounded-xl border border-info/30 bg-info/5 p-5 mt-4">
                                 <h4 className="text-sm font-semibold text-foreground mb-3">Tips for Icon Caching</h4>
                                 <ul className="space-y-1.5 text-xs text-muted-foreground">
                                     <li>1. Serve from a CDN with <code className="text-primary">Cache-Control: public, max-age=31536000</code></li>
@@ -1392,9 +1391,9 @@ const PingletDocs = () => {
 
                         {/* ── Error Handling ── */}
                         <section data-section="error-handling" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Error Handling</h2>
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Error Handling</h2>
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">SDK System Popups</h4>
                                     <p className="text-xs text-muted-foreground mb-3">The SDK shows system popups (via <code className="text-primary">showPopup()</code>) for:</p>
                                     <ul className="space-y-1 text-xs text-muted-foreground">
@@ -1407,14 +1406,14 @@ const PingletDocs = () => {
                                     </ul>
                                     <p className="text-xs text-muted-foreground mt-3">These are red/amber toast-style popups with retry/docs buttons.</p>
                                 </div>
-                                <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                                <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">API Error Responses</h4>
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-xs">
                                             <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Code</th><th className="pb-2 font-medium text-foreground">Meaning</th></tr></thead>
                                             <tbody className="divide-y divide-border/30">
                                                 {[["401","Invalid or missing project credentials"],["422","Zod validation error (malformed payload)"],["429","Rate limited (30 req/min exceeded)"],["500","Server error"]].map(([code,desc],i)=>(
-                                                    <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-red-500">{code}</code></td><td className="py-2 text-muted-foreground">{desc}</td></tr>
+                                                    <tr key={i}><td className="py-2 pr-4"><code className="font-mono text-destructive">{code}</code></td><td className="py-2 text-muted-foreground">{desc}</td></tr>
                                                 ))}
                                             </tbody>
                                         </table>
@@ -1425,8 +1424,8 @@ const PingletDocs = () => {
 
                         {/* ── Notes & Gotchas ── */}
                         <section data-section="notes" className="scroll-mt-24">
-                            <h2 className="text-2xl font-bold text-foreground mb-4">Notes &amp; Gotchas</h2>
-                            <div className="rounded-xl border border-border/50 bg-card/80 p-5">
+                            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Notes &amp; Gotchas</h2>
+                            <div className="rounded-xl border bg-card shadow-xs p-5">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     {[
                                         "projectId MUST be exactly 24 characters.",
@@ -1438,8 +1437,8 @@ const PingletDocs = () => {
                                         "Overrides in v0.0.3 are non-mutating — fresh copy per notification. Premium flag: is_tff. Theme overrides are deep-merged.",
                                         "SSE auto-reconnects on disconnect. No manual retry needed.",
                                         "Push permission (type -1) must be granted by the user. The SDK asks automatically on load.",
-                                        "Tag dedup (type 0 &amp; 2): sending same tag replaces the existing notification with smooth crossfade.",
-                                        "Stacking (type 0 &amp; 2): maxVisible defaults to 3. Excess goes to queue. Queue drains on dismiss.",
+                                        "Tag dedup (type 0 & 2): sending same tag replaces the existing notification with smooth crossfade.",
+                                        "Stacking (type 0 & 2): maxVisible defaults to 3. Excess goes to queue. Queue drains on dismiss.",
                                         "Branding footer is ALWAYS shown unless config.branding.show = false.",
                                         "Font: Manrope is loaded from Google Fonts with display=swap.",
                                         "Images with the same URL are prefetched only once (deduped by SDK).",
@@ -1453,10 +1452,10 @@ const PingletDocs = () => {
                                 </div>
                             </div>
                         </section>
-                    </main>
+                    </div>
                 </div>
             </div>
-        </div>
+        </main>
     );
 };
 

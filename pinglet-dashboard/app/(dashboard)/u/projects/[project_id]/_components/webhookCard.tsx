@@ -1,45 +1,85 @@
-import { Settings, Webhook, Zap } from 'lucide-react'
+import { ChevronRight, Plus, Webhook } from 'lucide-react'
+import Link from 'next/link'
 import React from 'react'
+import type { WebhookResponse } from '@/lib/interfaces/webhook.interface'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { SectionCard } from '@/components/dashboard/section-card'
+import { EmptyState } from '@/components/dashboard/empty-state'
+import { cn } from '@/lib/utils'
 
-const WebhookCard = ({webhooks}:{webhooks:any[]}) => {
+/**
+ * Webhooks are configured per account (they have no project relation in the API),
+ * so this card lists the account's webhooks — each one fires for every project.
+ */
+const WebhookCard = ({ webhooks, loading = false }: { webhooks: WebhookResponse[]; loading?: boolean }) => {
   return (
-      <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm">
-                <div className="p-6">
-                    <div className="flex items-center justify-between mb-5">
-                        <div className="flex items-center">
-                            <div className="w-9 h-9 bg-gradient-to-br from-orange-500 to-red-600 rounded-xl flex items-center justify-center mr-3 shadow-sm">
-                                <Webhook className="w-4 h-4 text-white" />
-                            </div>
-                            <h3 className="text-lg font-bold text-foreground">Webhooks</h3>
-                        </div>
-                        <button className="p-2 hover:bg-accent rounded-lg transition-colors">
-                            <Settings className="w-4 h-4 text-muted-foreground" />
-                        </button>
-                    </div>
-
-                    {webhooks.length > 0 ? (
-                        <div className="space-y-2">
-                            {webhooks.map((webhook, index) => (
-                                <div key={index} className="p-3.5 bg-muted/50 rounded-xl border border-border/50">
-                                    <p className="text-sm text-foreground font-mono">{JSON.stringify(webhook)}</p>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="text-center py-10">
-                            <div className="w-14 h-14 bg-orange-500/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                                <Zap className="w-7 h-7 text-orange-500" />
-                            </div>
-                            <p className="text-foreground font-medium mb-1">No webhooks configured</p>
-                            <p className="text-sm text-muted-foreground">Set up webhooks to receive real-time updates</p>
-                            <button className="mt-4 inline-flex items-center px-4 py-2 gradient-primary text-white text-sm font-medium rounded-xl hover:opacity-90 transition-opacity shadow-md">
-                                <Zap className="w-4 h-4 mr-2" />
-                                Add Webhook
-                            </button>
-                        </div>
-                    )}
-                </div>
+    <SectionCard
+      title="Webhooks"
+      description="Account-wide, triggered for all of your projects"
+      icon={Webhook}
+      flush
+      actions={
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/u/webhooks">Manage</Link>
+        </Button>
+      }
+    >
+      {loading ? (
+        <div className="divide-y">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="space-y-2 px-5 py-3.5">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3 w-1/3" />
             </div>
+          ))}
+        </div>
+      ) : webhooks.length > 0 ? (
+        <div className="divide-y">
+          {webhooks.map((webhook) => (
+            <Link
+              key={webhook.id}
+              href={`/u/webhooks/${webhook.id}`}
+              className="group flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-muted/50"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn('h-1.5 w-1.5 shrink-0 rounded-full', webhook.is_active ? 'bg-success' : 'bg-muted-foreground/60')}
+                    aria-label={webhook.is_active ? 'Active' : 'Inactive'}
+                  />
+                  <span className="truncate text-sm font-medium">{webhook.name || `Webhook #${webhook.id}`}</span>
+                  <Badge variant="muted" className="font-mono text-[10px] uppercase">
+                    {webhook.type}
+                  </Badge>
+                </div>
+                <p className="numeric truncate pl-3.5 text-xs text-muted-foreground">
+                  {(webhook.triggers_on ?? []).length} event{(webhook.triggers_on ?? []).length === 1 ? '' : 's'}
+                  {typeof webhook.triggers === 'number' ? ` · ${webhook.triggers} deliveries` : ''}
+                </p>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          compact
+          icon={Webhook}
+          title="No webhooks configured"
+          description="Set up webhooks to receive real-time updates."
+          action={
+            <Button asChild size="sm">
+              <Link href="/u/webhooks/create">
+                <Plus className="mr-2 h-4 w-4" />
+                Add webhook
+              </Link>
+            </Button>
+          }
+        />
+      )}
+    </SectionCard>
   )
 }
 

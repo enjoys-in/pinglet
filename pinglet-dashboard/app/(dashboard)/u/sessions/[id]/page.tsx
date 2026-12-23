@@ -1,4 +1,8 @@
+import Link from "next/link"
+import { Video } from "lucide-react"
 import serverAxios from "@/lib/api/server.instance"
+import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/dashboard/empty-state"
 import { ReplayClient } from "./_components/replay-client"
 
 async function fetchSession(id: string) {
@@ -16,8 +20,18 @@ export default async function SessionReplayPage({ params }: { params: Promise<{ 
 
   if (!session) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <p className="text-muted-foreground">Session not found</p>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <EmptyState
+          className="w-full max-w-md"
+          icon={Video}
+          title="Session not found"
+          description="This recording may have been deleted or you don't have access to it."
+          action={
+            <Button asChild variant="outline">
+              <Link href="/u/sessions">Back to recordings</Link>
+            </Button>
+          }
+        />
       </div>
     )
   }

@@ -1,28 +1,27 @@
 "use client"
 
-import { useState, useCallback } from "react"
-import { Area, AreaChart, XAxis, CartesianGrid } from "recharts"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart"
+import { useState, useCallback, useId } from "react"
+import { Area, AreaChart, XAxis, YAxis, CartesianGrid } from "recharts"
+import { Layers } from "lucide-react"
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, type ChartConfig } from "@/components/ui/chart"
 import { API } from "@/lib/api/handler"
 import { fillTimeBuckets } from "@/lib/helper"
-import { Loader2 } from "lucide-react"
+import { AXIS_PROPS, AnalyticsChartCard, AreaGradient, RangeSelect } from "./chart-shell"
 
 const chartConfig = {
   type0: {
     label: "Default",
-    color: "hsl(262, 83%, 58%)"
+    color: "hsl(var(--chart-1))",
   },
   typeNeg1: {
-    label: "Push Notification",
-    color: "hsl(186, 72%, 48%)"
+    label: "Push notification",
+    color: "hsl(var(--chart-2))",
   },
   type1: {
-    label: "Custom Notification",
-    color: "hsl(330, 81%, 60%)"
+    label: "Custom notification",
+    color: "hsl(var(--chart-3))",
   },
-}
+} satisfies ChartConfig
 
 interface Props {
   initialData: Array<{ time: string; type0: number; typeNeg1: number; type1: number }> | null
@@ -32,6 +31,7 @@ export function NotificationTypesChart({ initialData }: Props) {
   const [timeFilter, setTimeFilter] = useState("daily")
   const [rawData, setRawData] = useState(initialData ?? [])
   const [loading, setLoading] = useState(false)
+  const gid = useId().replace(/:/g, "")
 
   const data = fillTimeBuckets(rawData, timeFilter)
 
@@ -49,44 +49,31 @@ export function NotificationTypesChart({ initialData }: Props) {
   }, [])
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <div>
-          <CardTitle>Notification Types</CardTitle>
-          <CardDescription>Distribution of notification types over time</CardDescription>
-        </div>
-        <Select value={timeFilter} onValueChange={handleFilterChange}>
-          <SelectTrigger className="w-[140px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="5min">Last 5 Minutes</SelectItem>
-            <SelectItem value="1hour">Last 1 Hour</SelectItem>
-            <SelectItem value="daily">Daily</SelectItem>
-            <SelectItem value="weekly">Weekly</SelectItem>
-            <SelectItem value="monthly">Monthly</SelectItem>
-          </SelectContent>
-        </Select>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="h-[400px] flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-        ) : data.length === 0 ? (
-          <div className="h-[400px] flex items-center justify-center text-sm text-muted-foreground">No data available</div>
-        ) : (
-          <ChartContainer config={chartConfig} className="h-[400px] w-full">
-            <AreaChart accessibilityLayer data={data} margin={{ left: 12, right: 12 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
-              <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-              <Area dataKey="type0" type="monotone" fill="var(--color-type0)" fillOpacity={0.4} stroke="var(--color-type0)" stackId="a" />
-              <Area dataKey="typeNeg1" type="monotone" fill="var(--color-typeNeg1)" fillOpacity={0.4} stroke="var(--color-typeNeg1)" stackId="b" />
-              <Area dataKey="type1" type="monotone" fill="var(--color-type1)" fillOpacity={0.4} stroke="var(--color-type1)" stackId="c" />
-              <ChartLegend content={<ChartLegendContent />} />
-            </AreaChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
+    <AnalyticsChartCard
+      title="Notification types"
+      description="Volume by notification type over time"
+      icon={Layers}
+      loading={loading}
+      empty={data.length === 0}
+      actions={<RangeSelect label="Notification types time range" value={timeFilter} onChange={handleFilterChange} />}
+    >
+      <ChartContainer config={chartConfig} className="aspect-auto h-full w-full">
+        <AreaChart accessibilityLayer data={data} margin={{ left: 0, right: 8, top: 8 }}>
+          <defs>
+            <AreaGradient id={`${gid}-t0`} color="var(--color-type0)" />
+            <AreaGradient id={`${gid}-tn1`} color="var(--color-typeNeg1)" />
+            <AreaGradient id={`${gid}-t1`} color="var(--color-type1)" />
+          </defs>
+          <CartesianGrid vertical={false} strokeDasharray="3 3" />
+          <XAxis dataKey="time" {...AXIS_PROPS} minTickGap={24} />
+          <YAxis {...AXIS_PROPS} width={36} allowDecimals={false} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+          <Area dataKey="type0" type="monotone" fill={`url(#${gid}-t0)`} stroke="var(--color-type0)" strokeWidth={2} stackId="a" />
+          <Area dataKey="typeNeg1" type="monotone" fill={`url(#${gid}-tn1)`} stroke="var(--color-typeNeg1)" strokeWidth={2} stackId="b" />
+          <Area dataKey="type1" type="monotone" fill={`url(#${gid}-t1)`} stroke="var(--color-type1)" strokeWidth={2} stackId="c" />
+          <ChartLegend content={<ChartLegendContent />} />
+        </AreaChart>
+      </ChartContainer>
+    </AnalyticsChartCard>
   )
 }

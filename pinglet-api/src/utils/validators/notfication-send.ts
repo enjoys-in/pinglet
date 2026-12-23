@@ -41,6 +41,9 @@ const mediaSchema = z
 		}
 	});
 // Buttons schema
+// SECURITY: code-as-string `onClick` handlers were removed — the SDK evaluated
+// them with `new Function`, i.e. arbitrary JS on customer sites. Any button
+// carrying an `onClick` key (whatever its action) is rejected with 400.
 const baseButtonSchema = z.object({
 	text: z.string(),
 	action: z.enum([
@@ -50,16 +53,14 @@ const baseButtonSchema = z.object({
 		"event",
 		"reload",
 		"close",
-		"onClick",
 	]),
+	onClick: z
+		.never({ message: "`onClick` code buttons are no longer supported. Use action 'redirect', 'link', 'event', 'alert', 'reload' or 'close'." })
+		.optional(),
 });
 
 const buttonReloadOrClose = baseButtonSchema.extend({
 	action: z.enum(["reload", "close"]),
-});
-const buttonWithOnClick = baseButtonSchema.extend({
-	action: z.literal("onClick"),
-	onClick: z.string(),
 });
 const buttonWithOnAlert = baseButtonSchema.extend({
 	action: z.literal("alert"),
@@ -80,7 +81,6 @@ export const buttonSchema = z.discriminatedUnion("action", [
 	buttonReloadOrClose,
 	buttonWithSrc,
 	buttonWithEvent,
-	buttonWithOnClick,
 	buttonWithOnAlert,
 ]);
 export const buttonsArraySchema = z.array(buttonSchema);

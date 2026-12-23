@@ -7,6 +7,7 @@ import type {
 	FindOneOptions,
 	Repository,
 } from "typeorm";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 class NotificationService {
 	constructor(
 		private readonly notificationRepo: Repository<NotificationEntity>,
@@ -20,8 +21,12 @@ class NotificationService {
 		const newNotification = this.notificationRepo.create(data);
 		return this.notificationRepo.save(newNotification);
 	}
-	getNotificationById(id: number) {
-		return this.notificationRepo.findOneBy({ id: id.toString() });
+	/** Owner-scoped lookup by uuid primary key. */
+	getNotificationById(id: string, userId: number) {
+		if (!UUID_RE.test(id)) return Promise.resolve(null);
+		return this.notificationRepo.findOne({
+			where: { id, project: { user: { id: userId } } },
+		});
 	}
 	getNotifications(opts: FindManyOptions<NotificationEntity>) {
 		return this.notificationRepo.find(opts);
@@ -32,11 +37,25 @@ class NotificationService {
 	getNotificationsByProjectId(id: string) {
 		return this.notificationRepo.find({ where: { project_id: id } });
 	}
-	getRawNotificationsLogs(project_id: string) {
-		return this.notificationLogRepo.find({ where: { project_id: project_id } });
+	/**
+	 * Raw logs for the user's projects, optionally narrowed to one project
+	 * (unique_id). Never queries with an undefined key.
+	 */
+	getRawNotificationsLogs(userId: number, projectUniqueId?: string, limit = 1000) {
+		const qb = this.notificationLogRepo
+			.createQueryBuilder("log")
+			.innerJoin("projects", "project", "project.unique_id = log.project_id AND project.user_id = :userId", { userId });
+		if (projectUniqueId) qb.andWhere("log.project_id = :projectUniqueId", { projectUniqueId });
+		return qb.orderBy("log.triggered_at", "DESC").limit(Math.min(Math.max(limit, 1), 1000)).getMany();
 	}
-	getRawNotificationsLog(id: string) {
-		return this.notificationLogRepo.findOne({ where: { id } });
+	/** Owner-scoped single raw log by uuid. */
+	getRawNotificationsLog(id: string, userId: number) {
+		if (!UUID_RE.test(id)) return Promise.resolve(null);
+		return this.notificationLogRepo
+			.createQueryBuilder("log")
+			.innerJoin("projects", "project", "project.unique_id = log.project_id AND project.user_id = :userId", { userId })
+			.where("log.id = :id", { id })
+			.getOne();
 	}
 	async getStatsByUserId(userId: number) {
 		const now = new Date();

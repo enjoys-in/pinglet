@@ -43,10 +43,13 @@ import { MergeNode } from "./merge-node"
 import { NoteNode } from "./note-node"
 import { DivergeNode } from "./diverge-node"
 import FlowConfigPanel from "./flow-config-panel"
+import { CATEGORY_THEME, categoryFor } from "./node-shell"
+import { cn } from "@/lib/utils"
 import { type FlowNode, type FlowExport, generateFlowId } from "./types"
 import { API } from "@/lib/api/handler"
 import JsonEditor from "./json-editor"
 import { db } from "@/lib/db"
+import { buildFlowEditorUrl, normalizeFlow } from "@/app/(dashboard)/u/_lib/flows"
 
 // ─── Edge defaults ──────────────────────────────────────────────────────────────
 
@@ -81,28 +84,36 @@ const nodeTypes: NodeTypes = {
 
 const PALETTE = [
   // Triggers
-  { type: "event_trigger", label: "Event Trigger", desc: "user:signup, user:cart …", icon: Zap, color: "text-blue-500", group: "Triggers" },
-  { type: "schedule", label: "Schedule", desc: "Time-based delivery window", icon: CalendarClock, color: "text-indigo-500", group: "Triggers" },
+  { type: "event_trigger", label: "Event Trigger", desc: "user:signup, user:cart …", icon: Zap, group: "Triggers" },
+  { type: "schedule", label: "Schedule", desc: "Time-based delivery window", icon: CalendarClock, group: "Triggers" },
   // Logic
-  { type: "condition", label: "Condition", desc: "If / Else branch", icon: GitBranch, color: "text-amber-500", group: "Logic" },
-  { type: "ab_split", label: "A/B Split", desc: "Split traffic by %", icon: Split, color: "text-pink-500", group: "Logic" },
-  { type: "filter", label: "Filter / Segment", desc: "Filter by user attribute", icon: Filter, color: "text-cyan-500", group: "Logic" },
-  { type: "delay", label: "Delay", desc: "Wait before next step", icon: Clock, color: "text-violet-500", group: "Logic" },
-  { type: "rate_limit", label: "Rate Limit", desc: "Throttle notifications", icon: Gauge, color: "text-orange-500", group: "Logic" },
-  { type: "presence_check", label: "Presence Check", desc: "Online / offline check", icon: Eye, color: "text-teal-500", group: "Logic" },
-  { type: "merge", label: "Merge", desc: "Join multiple branches", icon: Merge, color: "text-lime-500", group: "Logic" },
-  { type: "diverge", label: "Diverge", desc: "Fork into parallel paths", icon: GitBranch, color: "text-purple-500", group: "Logic" },
+  { type: "condition", label: "Condition", desc: "If / Else branch", icon: GitBranch, group: "Logic" },
+  { type: "ab_split", label: "A/B Split", desc: "Split traffic by %", icon: Split, group: "Logic" },
+  { type: "filter", label: "Filter / Segment", desc: "Filter by user attribute", icon: Filter, group: "Logic" },
+  { type: "delay", label: "Delay", desc: "Wait before next step", icon: Clock, group: "Logic" },
+  { type: "rate_limit", label: "Rate Limit", desc: "Throttle notifications", icon: Gauge, group: "Logic" },
+  { type: "presence_check", label: "Presence Check", desc: "Online / offline check", icon: Eye, group: "Logic" },
+  { type: "merge", label: "Merge", desc: "Join multiple branches", icon: Merge, group: "Logic" },
+  { type: "diverge", label: "Diverge", desc: "Fork into parallel paths", icon: GitBranch, group: "Logic" },
   // Actions
-  { type: "notification", label: "Send Notification", desc: "Toast, Push, Template …", icon: Bell, color: "text-emerald-500", group: "Actions" },
-  { type: "email", label: "Send Email", desc: "Email with template", icon: Mail, color: "text-sky-500", group: "Actions" },
-  { type: "webhook", label: "Webhook", desc: "HTTP request to URL", icon: Globe, color: "text-rose-500", group: "Actions" },
+  { type: "notification", label: "Send Notification", desc: "Toast, Push, Template …", icon: Bell, group: "Actions" },
+  { type: "email", label: "Send Email", desc: "Email with template", icon: Mail, group: "Actions" },
+  { type: "webhook", label: "Webhook", desc: "HTTP request to URL", icon: Globe, group: "Actions" },
   // Utilities
-  { type: "transform", label: "Transform", desc: "Map / reshape data", icon: Shuffle, color: "text-fuchsia-500", group: "Utilities" },
-  { type: "note", label: "Note", desc: "Annotation, no connection", icon: StickyNote, color: "text-yellow-500", group: "Utilities" },
+  { type: "transform", label: "Transform", desc: "Map / reshape data", icon: Shuffle, group: "Utilities" },
+  { type: "note", label: "Note", desc: "Annotation, no connection", icon: StickyNote, group: "Utilities" },
 ] as const
 
 let _id = 0
 const nextId = (type: string) => `${type}_${++_id}`
+/** Keep the id counter ahead of ids already on the canvas (e.g. after loading a saved flow). */
+const syncIdCounter = (ids: string[]) => {
+  for (const id of ids) {
+    const n = Number(String(id).split("_").pop())
+    if (Number.isFinite(n) && n > _id) _id = n
+  }
+}
+const cleanParam = (v?: string) => (v && v !== "undefined" && v !== "null" ? v : undefined)
 
 const defaultData: Record<string, Record<string, unknown>> = {
   event_trigger: { label: "New Event", eventName: "", payload: "{}" },
@@ -137,22 +148,46 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
   const [rfInstance, setRfInstance] = useState<any>(null)
   const [showPayload, setShowPayload] = useState(false)
   const [flowName, setFlowName] = useState("Untitled Flow")
-  const [currentFlowId] = useState(() => flowId || generateFlowId())
+  // Local id used only for JSON export of a never-saved flow.
+  const [draftId] = useState(() => generateFlowId())
+  // Server id of the persisted flow. Starts from the URL and is set after the first create,
+  // so later saves update instead of creating duplicates.
+  const [savedFlowId, setSavedFlowId] = useState<string | undefined>(() => cleanParam(flowId))
+  const savedFlowIdRef = useRef<string | undefined>(cleanParam(flowId))
+  const loadedOnceRef = useRef(false)
+  const [flowProjectId, setFlowProjectId] = useState<string | undefined>(() => cleanParam(projectId))
+  // Preserve the flow's real status on save (never silently reset an active flow to draft).
+  const [flowStatus, setFlowStatus] = useState<FlowExport["status"]>("draft")
+  const [saving, setSaving] = useState(false)
+  const currentFlowId = savedFlowId || draftId
   const { toast } = useToast()
   const router = useRouter()
 
+  useEffect(() => {
+    const pid = cleanParam(projectId)
+    if (pid) setFlowProjectId(pid)
+  }, [projectId])
+
   // Load existing flow
   useEffect(() => {
-    if (flowId) {
-      API.getFlowById(flowId).then(({ data }) => {
-        if (data.success && data.result) {
-          const existing = data.result
-          setFlowName(existing.name)
-          setNodes(existing.nodes.map((n: any) => ({ ...n, data: n.data })) as Node[])
-          setEdges(existing.edges.map((e: any) => ({ ...e, animated: true, style: { stroke: "hsl(var(--primary))", strokeWidth: 2 } })))
-        }
-      }).catch(() => {})
-    }
+    const id = cleanParam(flowId)
+    if (!id) return
+    // We just created this flow and replaced the URL ourselves — the canvas is already current.
+    if (savedFlowIdRef.current === id && loadedOnceRef.current) return
+    savedFlowIdRef.current = id
+    setSavedFlowId(id)
+    API.getFlowById(id).then(({ data }) => {
+      if (data.success && data.result) {
+        const existing = normalizeFlow(data.result)
+        loadedOnceRef.current = true
+        setFlowName(existing.name)
+        setFlowStatus(existing.status)
+        if (existing.projectId) setFlowProjectId(existing.projectId)
+        syncIdCounter(existing.nodes.map((n) => n.id))
+        setNodes(existing.nodes.map((n: any) => ({ ...n, data: n.data })) as Node[])
+        setEdges(existing.edges.map((e: any) => ({ ...e, animated: true, style: { stroke: "hsl(var(--primary))", strokeWidth: 2 } })))
+      }
+    }).catch(() => {})
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowId])
 
@@ -352,8 +387,8 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
   const flowPayload = useMemo<FlowExport>(() => ({
     id: currentFlowId,
     name: flowName,
-    projectId: projectId || "",
-    status: "draft",
+    projectId: flowProjectId || "",
+    status: flowStatus,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     nodes: nodes.map(n => ({
@@ -369,7 +404,7 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
       sourceHandle: e.sourceHandle,
       label: typeof e.label === "string" ? e.label : undefined,
     })),
-  }), [currentFlowId, flowName, nodes, edges, projectId])
+  }), [currentFlowId, flowName, nodes, edges, flowProjectId, flowStatus])
 
   // Save flow
   const handleSave = useCallback(() => {
@@ -377,19 +412,32 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
       toast({ title: "Nothing to save", description: "Add nodes first.", variant: "destructive" })
       return
     }
-    const payload = {
-      ...flowPayload,
-      status: flowPayload.status || "draft",
+    const existingId = savedFlowIdRef.current
+    if (!existingId && !flowPayload.projectId) {
+      toast({ title: "No project selected", description: "Create the flow from the Flows page so it is linked to a project.", variant: "destructive" })
+      return
     }
-    const apiCall = flowId
-      ? API.updateFlow(currentFlowId, payload)
+    if (saving) return
+    // The API ignores `id` on create and generates its own.
+    const { id: _localId, createdAt: _c, updatedAt: _u, ...payload } = flowPayload
+    setSaving(true)
+    const apiCall = existingId
+      ? API.updateFlow(existingId, payload)
       : API.createFlow(payload)
 
     apiCall
       .then(({ data }) => {
         if (data.success) {
           if (data.result) {
-            db.putItem("flows", data.result as any)
+            const saved = normalizeFlow(data.result)
+            if (saved.status) setFlowStatus(saved.status)
+            db.putItem("flows", saved as any)
+            if (!existingId && saved.id) {
+              savedFlowIdRef.current = saved.id
+              loadedOnceRef.current = true
+              setSavedFlowId(saved.id)
+              router.replace(buildFlowEditorUrl(saved.id, saved.projectId || flowPayload.projectId))
+            }
           }
           toast({ title: "Flow saved", description: `"${flowName}" saved successfully.` })
         } else {
@@ -397,9 +445,10 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
         }
       })
       .catch((err: any) => {
-        toast({ title: "Failed to save", description: err?.message, variant: "destructive" })
+        toast({ title: "Failed to save", description: err?.response?.data?.message || err?.message, variant: "destructive" })
       })
-  }, [flowPayload, nodes.length, toast, currentFlowId, flowName, flowId])
+      .finally(() => setSaving(false))
+  }, [flowPayload, nodes.length, toast, flowName, saving, router])
 
   // Export JSON
   const handleExport = useCallback(() => {
@@ -423,29 +472,31 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
   }, [setNodes, setEdges, toast])
 
   return (
-    <div className="flex h-[calc(100vh-64px)] overflow-hidden rounded-lg border border-border bg-background">
+    <div className="flex h-[calc(100vh-6.5rem)] min-h-[520px] overflow-hidden rounded-xl border bg-card shadow-sm">
       {/* ─── Left: Node Palette ─── */}
-      <div className="w-56 shrink-0 border-r border-border bg-card/50 flex flex-col">
-        <div className="px-3 py-3 border-b border-border">
-          <Button variant="ghost" size="sm" className="h-7 text-xs mb-2 -ml-1 text-muted-foreground" onClick={() => router.push("/u/flows")}>
-            <ArrowLeft className="size-3.5 mr-1" /> Back to Flows
+      <aside className="flex w-60 shrink-0 flex-col border-r bg-surface" aria-label="Node library">
+        <div className="space-y-2 border-b px-3 py-3">
+          <Button variant="ghost" size="sm" className="-ml-1 h-7 px-2 text-xs text-muted-foreground" onClick={() => router.push("/u/flows")}>
+            <ArrowLeft className="mr-1 size-3.5" /> Flows
           </Button>
           <Input
             value={flowName}
             onChange={e => setFlowName(e.target.value)}
-            className="h-8 text-sm font-semibold border-transparent hover:border-border focus:border-border bg-transparent px-1"
+            aria-label="Flow name"
+            className="h-8 border-transparent bg-transparent px-1.5 text-sm font-semibold shadow-none hover:border-border focus:border-border"
             placeholder="Flow name"
           />
-          <p className="text-[11px] text-muted-foreground mt-1 px-1">Drag nodes onto canvas</p>
+          <p className="px-1.5 text-[11px] text-muted-foreground">Drag nodes onto the canvas</p>
         </div>
-        <div className="flex-1 overflow-auto p-2 space-y-1.5">
+        <div className="flex-1 space-y-1 overflow-auto p-2">
           {PALETTE.map((p, i) => {
             const Icon = p.icon
+            const theme = CATEGORY_THEME[categoryFor(p.type)]
             const showGroup = i === 0 || PALETTE[i - 1].group !== p.group
             return (
               <div key={p.type}>
                 {showGroup && (
-                  <p className={`text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-1 ${i > 0 ? "mt-3 mb-1" : "mb-1"}`}>
+                  <p className={cn("eyebrow px-1.5 !text-[10px]", i > 0 ? "mb-1.5 mt-4" : "mb-1.5 mt-1")}>
                     {p.group}
                   </p>
                 )}
@@ -455,24 +506,26 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
                     e.dataTransfer.setData("application/notification-flow", p.type)
                     e.dataTransfer.effectAllowed = "move"
                   }}
-                  className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-card p-2.5 cursor-grab active:cursor-grabbing hover:border-primary/40 hover:shadow-sm transition-all"
+                  className="group flex cursor-grab items-center gap-2.5 rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:border-border hover:bg-card hover:shadow-xs active:cursor-grabbing"
                 >
-                  <GripVertical className="size-3.5 text-muted-foreground/50 shrink-0" />
-                  <Icon className={`size-4 shrink-0 ${p.color}`} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium truncate">{p.label}</p>
-                    <p className="text-[10px] text-muted-foreground truncate">{p.desc}</p>
+                  <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", theme.icon)}>
+                    <Icon className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-medium">{p.label}</p>
+                    <p className="truncate text-[10px] text-muted-foreground">{p.desc}</p>
                   </div>
+                  <GripVertical className="size-3.5 shrink-0 text-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100" />
                 </div>
               </div>
             )
           })}
         </div>
-      </div>
+      </aside>
 
       {/* ─── Center: Canvas ─── */}
-      <div className="flex-1 flex flex-col">
-        <div className="flex-1" ref={wrapperRef}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex-1 bg-surface-2/40" ref={wrapperRef}>
           <ReactFlowProvider>
             <ReactFlow
               nodes={nodes}
@@ -499,54 +552,40 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
               maxZoom={2}
               proOptions={{ hideAttribution: true }}
             >
-              <Background gap={20} size={1} />
-              <Controls className="!rounded-lg !border-border !shadow-md" />
+              <Background gap={20} size={1} color="hsl(var(--border))" />
+              <Controls className="!overflow-hidden !rounded-lg !border !border-border !bg-card !shadow-sm [&>button]:!border-border [&>button]:!bg-card [&>button]:!fill-foreground [&>button:hover]:!bg-muted" />
               <MiniMap
-                className="!rounded-lg !border-border !shadow-md"
-                nodeColor={n => {
-                  const colors: Record<string, string> = {
-                    event_trigger: "#3b82f6",
-                    condition: "#f59e0b",
-                    delay: "#8b5cf6",
-                    notification: "#10b981",
-                    webhook: "#f43f5e",
-                    ab_split: "#ec4899",
-                    filter: "#06b6d4",
-                    schedule: "#6366f1",
-                    rate_limit: "#f97316",
-                    presence_check: "#14b8a6",
-                    transform: "#d946ef",
-                    email: "#0ea5e9",
-                    merge: "#84cc16",
-                    diverge: "#a855f7",
-                    note: "#eab308",
-                  }
-                  return colors[n.type || ""] || "#6b7280"
-                }}
+                className="!overflow-hidden !rounded-lg !border !border-border !bg-card !shadow-sm"
+                maskColor="hsl(var(--muted) / 0.6)"
+                nodeBorderRadius={4}
+                nodeClassName={n => CATEGORY_THEME[categoryFor(n.type)].fill}
               />
 
               {/* Toolbar */}
-              <Panel position="top-right" className="flex items-center gap-2">
-                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setShowPayload(!showPayload)}>
-                  <Eye className="size-3.5 mr-1" /> {showPayload ? "Hide" : "Payload"}
+              <Panel position="top-right" className="flex items-center gap-1 rounded-lg border bg-card p-1 shadow-sm">
+                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setShowPayload(!showPayload)} aria-pressed={showPayload}>
+                  <Eye className="mr-1 size-3.5" /> {showPayload ? "Hide" : "Payload"}
                 </Button>
-                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleSave}>
-                  <Save className="size-3.5 mr-1" /> Save
+                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={handleExport}>
+                  <Download className="mr-1 size-3.5" /> Export
                 </Button>
-                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleExport}>
-                  <Download className="size-3.5 mr-1" /> Export
+                <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={handleClear}>
+                  <Trash2 className="mr-1 size-3.5" /> Clear
                 </Button>
-                <Button variant="outline" size="sm" className="h-8 text-xs text-destructive hover:text-destructive" onClick={handleClear}>
-                  <Trash2 className="size-3.5 mr-1" /> Clear
+                <div className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+                <Button size="sm" className="h-7 px-3 text-xs" onClick={handleSave} disabled={saving}>
+                  <Save className="mr-1 size-3.5" /> {saving ? "Saving…" : "Save"}
                 </Button>
               </Panel>
 
               {/* Empty state */}
               {nodes.length === 0 && (
                 <Panel position="top-center" className="mt-24">
-                  <div className="text-center space-y-2 opacity-60">
-                    <Zap className="size-10 mx-auto text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground font-medium">Drag an Event Trigger to start</p>
+                  <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-card/80 px-8 py-6 text-center shadow-xs backdrop-blur">
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Zap className="size-5" />
+                    </span>
+                    <p className="text-sm font-semibold">Drag an Event Trigger to start</p>
                     <p className="text-xs text-muted-foreground">Connect events → conditions → notifications</p>
                   </div>
                 </Panel>
@@ -557,21 +596,21 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
 
         {/* Payload Preview */}
         {showPayload && (
-          <div className="border-t border-border bg-card/80 max-h-64 overflow-auto">
-            <div className="flex items-center justify-between px-4 py-2 border-b border-border/60">
+          <div className="max-h-72 overflow-auto border-t bg-card">
+            <div className="flex items-center justify-between border-b px-4 py-2">
               <div className="flex items-center gap-2">
-                <h4 className="text-xs font-semibold">Flow Payload</h4>
-                <Badge variant="secondary" className="text-[10px]">{nodes.length} nodes · {edges.length} edges</Badge>
+                <h4 className="text-xs font-semibold">Flow payload</h4>
+                <Badge variant="muted" className="numeric text-[10px]">{nodes.length} nodes · {edges.length} edges</Badge>
               </div>
             </div>
-            <pre className="p-4 text-xs font-mono text-muted-foreground whitespace-pre-wrap">
+            <div className="p-3">
               <JsonEditor
                 value={JSON.stringify(flowPayload, null, 2)}
                 onChange={() => {}}
                 readOnly
                 height="h-48"
               />
-            </pre>
+            </div>
           </div>
         )}
       </div>
@@ -591,20 +630,21 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
       {/* ─── Context Menu ─── */}
       {contextMenu && (
         <div
-          className="fixed z-50 min-w-[180px] rounded-lg border border-border bg-popover p-1 shadow-lg animate-in fade-in-0 zoom-in-95"
+          role="menu"
+          className="fixed z-50 min-w-[200px] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95"
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onClick={e => e.stopPropagation()}
         >
           {contextMenu.nodeId ? (
             <>
-              <button onClick={ctxCopyNode} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent transition-colors">
-                <Copy className="size-3.5 text-muted-foreground" /> Copy <kbd className="ml-auto text-[10px] text-muted-foreground">Ctrl+C</kbd>
+              <button onClick={ctxCopyNode} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-muted">
+                <Copy className="size-3.5 text-muted-foreground" /> Copy <kbd className="ml-auto font-mono text-[10px] text-muted-foreground">Ctrl+C</kbd>
               </button>
-              <button onClick={ctxCutNode} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent transition-colors">
-                <Scissors className="size-3.5 text-muted-foreground" /> Cut <kbd className="ml-auto text-[10px] text-muted-foreground">Ctrl+X</kbd>
+              <button onClick={ctxCutNode} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-muted">
+                <Scissors className="size-3.5 text-muted-foreground" /> Cut <kbd className="ml-auto font-mono text-[10px] text-muted-foreground">Ctrl+X</kbd>
               </button>
-              <button onClick={ctxDuplicateNode} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent transition-colors">
-                <CopyPlus className="size-3.5 text-muted-foreground" /> Duplicate <kbd className="ml-auto text-[10px] text-muted-foreground">Ctrl+D</kbd>
+              <button onClick={ctxDuplicateNode} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-muted">
+                <CopyPlus className="size-3.5 text-muted-foreground" /> Duplicate <kbd className="ml-auto font-mono text-[10px] text-muted-foreground">Ctrl+D</kbd>
               </button>
               <div className="my-1 h-px bg-border" />
               <button onClick={ctxDeleteNode} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-destructive hover:bg-destructive/10 transition-colors">
@@ -613,11 +653,11 @@ export default function NotificationFlowBuilder({ flowId, projectId }: Notificat
             </>
           ) : (
             <>
-              <button onClick={ctxPasteNode} disabled={!clipboard} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent transition-colors disabled:opacity-40 disabled:pointer-events-none">
-                <ClipboardPaste className="size-3.5 text-muted-foreground" /> Paste <kbd className="ml-auto text-[10px] text-muted-foreground">Ctrl+V</kbd>
+              <button onClick={ctxPasteNode} disabled={!clipboard} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-muted disabled:opacity-40 disabled:pointer-events-none">
+                <ClipboardPaste className="size-3.5 text-muted-foreground" /> Paste <kbd className="ml-auto font-mono text-[10px] text-muted-foreground">Ctrl+V</kbd>
               </button>
-              <button onClick={ctxSelectAll} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-accent transition-colors">
-                <MousePointerSquareDashed className="size-3.5 text-muted-foreground" /> Select All <kbd className="ml-auto text-[10px] text-muted-foreground">Ctrl+A</kbd>
+              <button onClick={ctxSelectAll} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-muted">
+                <MousePointerSquareDashed className="size-3.5 text-muted-foreground" /> Select All <kbd className="ml-auto font-mono text-[10px] text-muted-foreground">Ctrl+A</kbd>
               </button>
             </>
           )}

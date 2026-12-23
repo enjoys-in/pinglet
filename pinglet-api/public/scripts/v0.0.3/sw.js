@@ -1,189 +1,224 @@
 /**
  * Pinglet SDK v0.0.3 — Service Worker
- * Handles push notifications, notification click/close events,
- * broadcasts events to main thread, and tracks events to backend.
+ *
+ * Served by GET /api/v1/notifications/sw.js. The API prepends
+ * `self.PINGLET_API_BASE = "<origin>/api/v1/notifications"` so the worker can
+ * reach the API whether it is registered directly from the API origin or
+ * pulled into a customer-hosted worker with:
+ *
+ *   importScripts("https://<api-host>/api/v1/notifications/sw.js");
+ *
+ * The service worker is the SINGLE reporter for browser-push lifecycle events.
+ * Every event is sent straight to the backend inside event.waitUntil(), so it
+ * is recorded even when no tab is open. Open tabs only receive a broadcast for
+ * UI purposes, flagged `tracked: true` so the page never re-reports it.
+ *
+ * Event semantics (see src/utils/services/kafka/topics.ts):
+ *   clicked   — user clicked the notification or one of its action buttons
+ *   dismissed — user closed it (X / swipe / "dismiss" action)
+ *   closed    — closed automatically (duration elapsed / replaced by same tag)
+ *   dropped   — server-side only (quiet hours, quota, …), never sent from here
  */
+(() => {
+	if (self.__pingletSwLoaded) return;
+	self.__pingletSwLoaded = true;
 
-let isTabOpen = false;
-const API_BASE = self.location.href.substring(0, self.location.href.lastIndexOf("/"));
+	const API_BASE = String(
+		self.PINGLET_API_BASE ||
+			`${self.location.origin}${self.location.pathname.replace(/\/[^/]*$/, "")}`,
+	).replace(/\/+$/, "");
+	const LOG_URL = `${API_BASE}/log/event`;
 
-// ─── Lifecycle ───
+	/** Browsers terminate a worker whose event takes too long — cap the auto-close wait. */
+	const MAX_AUTO_CLOSE_MS = 120000;
 
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", () => self.clients.claim());
+	// ─── Lifecycle ───
 
-// ─── Push Handler ───
+	self.addEventListener("install", () => self.skipWaiting());
+	self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-self.addEventListener("push", async (event) => {
-	if (!event.data) return;
+	// ─── Push ───
 
-	const data = event.data?.json?.() || {};
-	const options = {
-		body: data?.body,
-		icon: data?.icon,
-		badge: data?.badge,
-		tag: data?.tag,
-		requireInteraction: data?.requireInteraction ?? true,
-		silent: data?.silent ?? false,
-		data: data?.data,
-		actions: data?.actions,
-		image: data?.image,
-		timestamp: Date.now(),
-		vibrate: [200, 100, 200],
-	};
+	self.addEventListener("push", (event) => {
+		if (!event.data) return;
+		let data = {};
+		try {
+			data = event.data.json() || {};
+		} catch (_) {
+			data = { title: event.data.text() };
+		}
+		event.waitUntil(handlePush(data));
+	});
 
-	// Auto-dismiss after duration
-	if (data.data?.duration) {
-		setTimeout(async () => {
+	async function handlePush(data) {
+		const meta = Object.assign({}, data.data || {});
+		const now = Date.now();
+		if (!meta.notification_id && meta.project_id) {
+			meta.notification_id = `${meta.project_id}-${now}`;
+		}
+		const tag = data.tag || undefined;
+
+		const options = {
+			body: data.body,
+			icon: data.icon,
+			badge: data.badge,
+			tag,
+			requireInteraction: data.requireInteraction ?? true,
+			silent: data.silent ?? false,
+			data: meta,
+			actions: data.actions,
+			image: data.image,
+			timestamp: now,
+			vibrate: [200, 100, 200],
+		};
+
+		// A notification with the same tag is replaced by this one → it was auto-closed.
+		if (tag) {
 			try {
-				const notifications = await self.registration.getNotifications({ tag: data.tag });
-				const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-
-				for (const notification of notifications) {
-					const payload = {
-						...data?.data,
-						notificationTag: notification.tag,
-						timestamp: Date.now(),
-					};
-
-					if (clientsList.length > 0) {
-						broadcastEvent("dropped", payload);
-					} else {
-						fireEvent("dropped", payload);
-					}
-					notification.close();
-				}
+				const existing = await self.registration.getNotifications({ tag });
+				await Promise.allSettled(
+					existing
+						.filter((n) => (n.data || {}).notification_id !== meta.notification_id)
+						.map((n) => report("closed", n, { reason: "replaced" })),
+				);
 			} catch (_) {}
-		}, data.data?.duration || 5000);
-	}
-
-	const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-	isTabOpen = clientsList.length > 0;
-
-	event.waitUntil(self.registration.showNotification(data.title, options));
-});
-
-// ─── Notification Click ───
-
-self.addEventListener("notificationclick", (event) => {
-	event.notification.close();
-	const notificationData = event.notification.data || {};
-	const actionId = event.action;
-
-	if (actionId && notificationData.actionEvents?.[actionId]) {
-		const actionConfig = notificationData.actionEvents[actionId];
-		event.waitUntil(handleAction(actionConfig, notificationData, event));
-	} else if (actionId === "dismiss") {
-		const payload = {
-			...notificationData,
-			notificationTag: event.notification.tag,
-			timestamp: Date.now(),
-		};
-		if (isTabOpen) {
-			event.waitUntil(broadcastEvent("closed", payload));
-		} else {
-			event.waitUntil(fireEvent("closed", payload));
-		}
-	} else {
-		// Default: treat as "clicked"
-		const payload = {
-			...notificationData,
-			notificationTag: event.notification.tag,
-			timestamp: Date.now(),
-		};
-		if (isTabOpen) {
-			event.waitUntil(broadcastEvent("clicked", payload));
-		} else {
-			event.waitUntil(fireEvent("clicked", payload));
 		}
 
-		// Open URL if available
-		if (notificationData.url) {
-			event.waitUntil(self.clients.openWindow(notificationData.url));
+		await self.registration.showNotification(data.title || "", options);
+
+		// Auto-close after duration (kept inside waitUntil so the worker stays alive).
+		const duration = Number(meta.duration);
+		if (!(duration > 0)) return;
+		await sleep(Math.min(duration, MAX_AUTO_CLOSE_MS));
+
+		try {
+			const shown = await self.registration.getNotifications(tag ? { tag } : undefined);
+			const mine = shown.filter(
+				(n) => (n.data || {}).notification_id === meta.notification_id,
+			);
+			for (const n of mine) n.close();
+			await Promise.allSettled(mine.map((n) => report("closed", n, { reason: "auto-dismiss" })));
+		} catch (_) {}
+	}
+
+	// ─── Notification click (body or action button) ───
+
+	self.addEventListener("notificationclick", (event) => {
+		const notification = event.notification;
+		const nd = notification.data || {};
+		const actionId = event.action || "";
+		notification.close();
+
+		if (actionId === "dismiss") {
+			event.waitUntil(report("dismissed", notification, { reason: "dismiss-action" }));
+			return;
 		}
+
+		const actionConfig = actionId ? (nd.actionEvents || {})[actionId] : null;
+		const extra = actionId ? { action: actionId, reason: `action:${actionId}` } : { reason: "user-click" };
+		if (actionConfig && actionConfig.eventName) extra.action_event = actionConfig.eventName;
+
+		const tasks = [report("clicked", notification, extra)];
+
+		// Custom action event → open tabs only (UI hook); the click itself is tracked above.
+		if (actionConfig && actionConfig.eventName) {
+			tasks.push(
+				broadcast(actionConfig.eventName, {
+					...(actionConfig.eventData || {}),
+					project_id: nd.project_id,
+					notification_id: nd.notification_id,
+					notificationTag: notification.tag,
+					timestamp: Date.now(),
+					tracked: true,
+				}),
+			);
+		}
+
+		// Navigate in parallel with reporting so the user-activation window isn't lost.
+		const url = actionConfig ? actionConfig.url : nd.url;
+		const windowAction = actionConfig ? actionConfig.windowAction || (actionConfig.url ? "open" : "focus") : "open";
+		tasks.push(openOrFocus(url, windowAction));
+
+		event.waitUntil(Promise.allSettled(tasks));
+	});
+
+	// ─── Notification close (user swipes away / clicks X) ───
+
+	self.addEventListener("notificationclose", (event) => {
+		event.waitUntil(report("dismissed", event.notification, { reason: "user-close" }));
+	});
+
+	// ─── Helpers ───
+
+	function sleep(ms) {
+		return new Promise((resolve) => setTimeout(resolve, ms));
 	}
-});
 
-// ─── Notification Close (user swipes away) ───
-
-self.addEventListener("notificationclose", (event) => {
-	const notificationData = event.notification.data || {};
-	const payload = {
-		...notificationData,
-		notificationTag: event.notification.tag,
-		timestamp: Date.now(),
-	};
-
-	if (isTabOpen) {
-		event.waitUntil(broadcastEvent("closed", payload));
-	} else {
-		event.waitUntil(fireEvent("closed", payload));
-	}
-});
-
-// ─── Action Handler ───
-
-async function handleAction(actionConfig, notificationData, event) {
-	const { eventName, eventData, url, windowAction } = actionConfig;
-
-	try {
+	/**
+	 * Report a lifecycle event to the backend and broadcast it to open tabs.
+	 * @param {"clicked"|"dismissed"|"closed"} eventName
+	 * @param {Notification} notification
+	 * @param {Object} [extra]
+	 */
+	function report(eventName, notification, extra = {}) {
+		const { actionEvents, ...nd } = notification.data || {};
 		const payload = {
-			...eventData,
-			notificationTag: event.notification.tag,
+			...nd,
+			notificationTag: notification.tag,
 			timestamp: Date.now(),
+			source: "sw",
+			...extra,
 		};
+		return Promise.allSettled([
+			sendToApi(eventName, payload),
+			broadcast(eventName, { ...payload, tracked: true }),
+		]);
+	}
 
-		if (isTabOpen) {
-			await broadcastEvent(eventName, payload);
-		} else {
-			await fireEvent("clicked", {
-				...notificationData,
-				notificationTag: event.notification.tag,
-				timestamp: Date.now(),
+	async function sendToApi(eventName, payload) {
+		if (!payload || !payload.project_id) return;
+		try {
+			await fetch(LOG_URL, {
+				method: "POST",
+				mode: "cors",
+				credentials: "omit",
+				keepalive: true,
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ ...payload, event: eventName }),
 			});
-		}
+		} catch (_) {}
+	}
 
-		if (windowAction === "open" && url) {
-			await self.clients.openWindow(url);
-		} else if (windowAction === "focus") {
-			const windowClients = await self.clients.matchAll({ type: "window" });
-			if (windowClients.length > 0) {
-				await windowClients[0].focus();
-			} else if (url) {
-				await self.clients.openWindow(url);
+	async function broadcast(eventName, payload) {
+		try {
+			const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+			for (const client of all) {
+				client.postMessage({ type: "CUSTOM_NOTIFICATION_EVENT", eventName, payload });
 			}
+		} catch (_) {}
+	}
+
+	async function openOrFocus(url, windowAction) {
+		try {
+			const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+			let target = "";
+			if (url) {
+				try {
+					target = new URL(url, self.location.origin).href;
+				} catch (_) {}
+			}
+
+			if (target) {
+				const existing = all.find((c) => c.url === target);
+				if (existing && "focus" in existing) return await existing.focus();
+				if (windowAction === "focus" && all[0] && "focus" in all[0]) return await all[0].focus();
+				if (self.clients.openWindow) return await self.clients.openWindow(target);
+				return;
+			}
+
+			if (all[0] && "focus" in all[0]) await all[0].focus();
+		} catch (err) {
+			console.error("[Pinglet SW] navigation error:", err);
 		}
-	} catch (error) {
-		console.error("[Pinglet SW] Action handler error:", error);
 	}
-}
-
-// ─── Communication ───
-
-/**
- * Broadcast event to all open tabs.
- */
-async function broadcastEvent(eventName, payload) {
-	const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-	for (const client of allClients) {
-		client.postMessage({
-			type: "CUSTOM_NOTIFICATION_EVENT",
-			eventName,
-			payload,
-		});
-	}
-}
-
-/**
- * Fire event directly to backend (when no tabs are open).
- */
-async function fireEvent(event, data) {
-	if (!data || !("project_id" in data)) return;
-	try {
-		await fetch(`${API_BASE}/log/event`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ ...data, event }),
-		});
-	} catch (_) {}
-}
+})();

@@ -1,305 +1,264 @@
 "use client"
 
-import { useLayoutEffect, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Plus,
-  Search,
-  Filter,
-  MoreHorizontal,
-  Bell,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Eye,
-
-} from "lucide-react"
+import { use, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-
+import { formatDistanceToNow } from "date-fns"
+import { Activity, AlertCircle, Bell, ChevronLeft, ExternalLink, MousePointerClick, Send, XCircle, Ban, Inbox, Plus } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { StatCard } from "@/components/dashboard/stat-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { SectionCard } from "@/components/dashboard/section-card"
+import { StatusBadge } from "@/components/dashboard/status-badge"
+import { PropertyList } from "@/components/dashboard/property-list"
+import { CopyButton } from "@/components/dashboard/copy-field"
+import { DetailSkeleton } from "@/components/dashboard/skeletons"
 import { API } from "@/lib/api/handler"
-import { GetAllNotificationsResponse } from "@/lib/interfaces/notifications.interface"
+import type { NotificationAggregate, NotificationLogRow } from "@/lib/interfaces/notifications.interface"
+import type { AllProjectsResponse } from "@/lib/interfaces/project.interface"
+import { getCachedProjects, refreshProjectsCache } from "../../_lib/cache"
+import { RecentNotificationsCard, notificationTypeLabel } from "../../dashboard/_components/recent-notifications-card"
 
+const pct = (part: number, whole: number) => (whole > 0 ? ((part / whole) * 100).toFixed(1) + "%" : "—")
 
-const getStatusBadge = (status: string) => {
-  switch (status) {
-    case "sent":
-      return (
-        <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
-          <CheckCircle className="w-3 h-3 mr-1" />
-          Sent
-        </Badge>
-      )
-    case "scheduled":
-      return (
-        <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">
-          <Clock className="w-3 h-3 mr-1" />
-          Scheduled
-        </Badge>
-      )
-    case "failed":
-      return (
-        <Badge className="bg-red-100 text-red-800 hover:bg-red-100">
-          <XCircle className="w-3 h-3 mr-1" />
-          Failed
-        </Badge>
-      )
-    case "draft":
-      return (
-        <Badge className="bg-gray-100 text-gray-800 hover:bg-gray-100">
-          <AlertCircle className="w-3 h-3 mr-1" />
-          Draft
-        </Badge>
-      )
-    default:
-      return <Badge variant="secondary">{status}</Badge>
-  }
+function logTime(log: NotificationLogRow) {
+  const ms = log.triggered_at && /^\d+$/.test(log.triggered_at) ? Number(log.triggered_at) : NaN
+  const d = Number.isFinite(ms) ? new Date(ms) : new Date(log.created_at)
+  return Number.isNaN(d.getTime()) ? null : d
 }
-type N = "all" | "sent" | "request" | "scheduled" | "failed" | "draft" | "dropped" | "closed" | "clicked"
-export default function NotificationsPage() {
 
-  const [notifications, setNotifications] = useState<GetAllNotificationsResponse[]>([])
-  const [selectedNotifications, setSelectedNotifications] = useState<string[]>([])
-  const [searchQuery, setSearchQuery] = useState("")
-  const [statusFilter, setStatusFilter] = useState<string>("all")
+type EventVariant = "success" | "info" | "destructive" | "warning" | "muted"
+const EVENT_VARIANTS: Record<string, EventVariant> = {
+  "notification.sent": "success",
+  "notification.delivered": "success",
+  "notification.clicked": "info",
+  "notification.failed": "destructive",
+  "notification.dropped": "warning",
+}
+const eventVariant = (event: string): EventVariant => EVENT_VARIANTS[event] ?? "muted"
 
-  const filteredNotifications = notifications.filter((notification) => {
-    const matchesSearch =
-      notification.project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      notification.project.website.domain.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesStatus = statusFilter === "all"
-    return matchesSearch && matchesStatus
-  })
-  const fetchAllNotifications = async () => {
-    try {
-      const { data } = await API.getMyNotifications()
-      if (!data.success) {
-        throw new Error(data.message || "Failed to fetch notifications")
+type StatTone = "primary" | "success" | "warning" | "info" | "destructive" | "neutral"
 
+export default function NotificationDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params)
+  const [notification, setNotification] = useState<NotificationAggregate | null>(null)
+  const [project, setProject] = useState<AllProjectsResponse | null>(null)
+  const [logs, setLogs] = useState<NotificationLogRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [logsLoading, setLogsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const { data } = await API.getMyNotification(id)
+        if (!data.success || !data.result) throw new Error(data.message || "Notification not found")
+        const n = data.result as NotificationAggregate
+        if (cancelled) return
+        setNotification(n)
+
+        const findProject = (rows: AllProjectsResponse[] | null) => rows?.find((p) => p.unique_id === n.project_id) ?? null
+        const cached = findProject(await getCachedProjects())
+        if (!cancelled && cached) setProject(cached)
+        const fresh = findProject(await refreshProjectsCache())
+        if (!cancelled && fresh) setProject(fresh)
+
+        setLogsLoading(true)
+        try {
+          const { data: logData } = await API.getMyNotificationsLogs(n.project_id)
+          const rows = Array.isArray(logData?.result) ? logData.result : []
+          // Defensive: keep only this project's logs even if the API ignored the filter.
+          if (!cancelled) setLogs(rows.filter((l) => !l.project_id || l.project_id === n.project_id).slice(0, 100))
+        } catch {
+          if (!cancelled) setLogs([])
+        } finally {
+          if (!cancelled) setLogsLoading(false)
+        }
+      } catch (e: any) {
+        if (!cancelled) setError(e?.response?.data?.message || e?.message || "Failed to load notification")
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-      setNotifications(data.result)
-
-    } catch (error) {
-      console.error("Error fetching notifications:", error)
-      return []
     }
-  }
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedNotifications(filteredNotifications.map((n) => n.id))
-    } else {
-      setSelectedNotifications([])
-    }
+    load()
+    return () => { cancelled = true }
+  }, [id])
+
+  const eventCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const l of logs) counts[l.event] = (counts[l.event] ?? 0) + 1
+    return Object.entries(counts).sort((a, b) => b[1] - a[1])
+  }, [logs])
+
+  if (loading) {
+    return <DetailSkeleton />
   }
 
-  const handleSelectNotification = (id: string, checked: boolean) => {
-    if (checked) {
-      setSelectedNotifications([...selectedNotifications, id])
-    } else {
-      setSelectedNotifications(selectedNotifications.filter((nId) => nId !== id))
-    }
+  if (error || !notification) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <EmptyState
+          icon={AlertCircle}
+          title="Notification not found"
+          description={error ?? "This notification doesn't exist or couldn't be loaded."}
+          className="w-full max-w-md"
+          action={
+            <Button asChild variant="outline">
+              <Link href="/u/notifications">Back to notifications</Link>
+            </Button>
+          }
+        />
+      </div>
+    )
   }
-  useLayoutEffect(() => {
-    fetchAllNotifications()
 
-  }, [])
+  const n = notification
+  const metrics: Array<{ label: string; value: number; icon: typeof Bell; tone: StatTone; sub?: string; invert?: boolean }> = [
+    { label: "Requests", value: n.total_request, icon: Bell, tone: "primary" },
+    { label: "Sent", value: n.total_sent, icon: Send, tone: "success", sub: pct(n.total_sent, n.total_request) + " of requests" },
+    { label: "Clicked", value: n.total_clicked, icon: MousePointerClick, tone: "info", sub: pct(n.total_clicked, n.total_sent) + " click rate" },
+    { label: "Failed", value: n.total_failed, icon: XCircle, tone: "destructive", sub: pct(n.total_failed, n.total_request) + " of requests" },
+    { label: "Closed", value: n.total_closed, icon: Ban, tone: "warning" },
+    { label: "Dropped", value: n.total_dropped, icon: Inbox, tone: "neutral" },
+  ]
+
   return (
-    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">Notifications</h2>
-          <p className="text-muted-foreground">Manage and send push notifications to your users</p>
-        </div>
-        <div className="flex items-center space-x-2">
-          {/* <Button asChild>
-            <Link href="/u/notifications/create">
-              <Plus className="mr-2 h-4 w-4" />
-              New Notification
-            </Link>
-          </Button> */}
-        </div>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Sent</CardTitle>
-            <Bell className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{notifications.reduce((sum, n) => sum + n.total_sent, 0).toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">Across all projects</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Requests</CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{notifications.reduce((sum, n) => sum + n.total_request, 0).toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">Across all projects</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Click Rate</CardTitle>
-            <CheckCircle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {notifications.length > 0
-                ? (() => {
-                    const totalSent = notifications.reduce((sum, n) => sum + n.total_sent, 0)
-                    const totalClicked = notifications.reduce((sum, n) => sum + n.total_clicked, 0)
-                    return totalSent > 0 ? ((totalClicked / totalSent) * 100).toFixed(1) + "%" : "0%"
-                  })()
-                : "0%"}
-            </div>
-            <p className="text-xs text-muted-foreground">Across all projects</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Failed</CardTitle>
-            <XCircle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{notifications.reduce((sum, n) => sum + n.total_failed, 0).toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">Across all projects</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Filters and Search */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Notifications</CardTitle>
-          <CardDescription>View and manage all your push notifications</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search notifications..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full sm:w-[300px] pl-8"
-                />
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full sm:w-[150px]">
-                  <Filter className="mr-2 h-4 w-4" />
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
-                  <SelectItem value="clicked">Clicked</SelectItem>
-                  <SelectItem value="failed">Failed</SelectItem>
-                  <SelectItem value="closed">Closed</SelectItem>
-                  <SelectItem value="request">Request</SelectItem>
-                  <SelectItem value="dropped">Dropped</SelectItem>
-                  <SelectItem value="scheduled">Scheduled</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {selectedNotifications.length > 0 && (
-              <div className="flex items-center space-x-2">
-                <span className="text-sm text-muted-foreground">{selectedNotifications.length} selected</span>
-                <Button variant="outline" size="sm">
-                  Bulk Actions
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <div className="space-y-4">
+        <Link href="/u/notifications" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+          <ChevronLeft className="h-4 w-4" />
+          Notifications
+        </Link>
+        <PageHeader
+          eyebrow="Notification stats"
+          title={
+            <span className="flex items-center gap-3">
+              <span className="truncate">{project?.name ?? "Project notifications"}</span>
+              <StatusBadge status={n.is_active ? "active" : "inactive"} className="font-sans" />
+            </span>
+          }
+          description={
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {project?.website_domain && <span className="font-mono text-xs">{project.website_domain}</span>}
+              {project?.website_domain && <span aria-hidden>·</span>}
+              <span className="inline-flex items-center gap-1 font-mono text-xs">
+                {n.project_id}
+                <CopyButton value={n.project_id} label="Copy project ID" className="h-6 w-6" />
+              </span>
+            </span>
+          }
+          actions={
+            <>
+              {project && (
+                <Button asChild variant="outline">
+                  <Link href={`/u/projects/${project.id}`}>
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                    Open project
+                  </Link>
                 </Button>
+              )}
+              <Button asChild>
+                <Link href="/u/notifications/create">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Send notification
+                </Link>
+              </Button>
+            </>
+          }
+        />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+        {metrics.map((m) => (
+          <StatCard key={m.label} label={m.label} value={(m.value ?? 0).toLocaleString()} icon={m.icon} tone={m.tone} hint={m.sub} />
+        ))}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <SectionCard title="Properties" description={`Totals tracked since ${new Date(n.created_at).toLocaleDateString()}`}>
+          <PropertyList
+            items={[
+              { label: "Project ID", value: n.project_id, mono: true },
+              { label: "Subscribers", value: <span className="numeric">{project ? (Number(project.subscriptions) || 0).toLocaleString() : "—"}</span> },
+              { label: "Delivered", value: <span className="numeric">{(n.total_delivered ?? 0).toLocaleString()}</span> },
+              { label: "Queued", value: <span className="numeric">{(n.total_queued ?? 0).toLocaleString()}</span> },
+              { label: "Dismissed", value: <span className="numeric">{(n.total_dismissed ?? 0).toLocaleString()}</span> },
+              { label: "Created", value: new Date(n.created_at).toLocaleString() },
+              { label: "Last updated", value: n.updated_at ? formatDistanceToNow(new Date(n.updated_at), { addSuffix: true }) : "—" },
+            ]}
+          />
+          {eventCounts.length > 0 && (
+            <div className="mt-5 border-t pt-4">
+              <p className="eyebrow mb-2">Recent events (last {logs.length})</p>
+              <div className="flex flex-wrap gap-1.5">
+                {eventCounts.map(([event, count]) => (
+                  <Badge key={event} variant={eventVariant(event)}>
+                    {event.replace("notification.", "")}
+                    <span className="numeric opacity-80">{count}</span>
+                  </Badge>
+                ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
+        </SectionCard>
 
+        <RecentNotificationsCard projectUniqueId={n.project_id} hideProject />
+      </div>
+
+      <SectionCard title="Event log" description="Latest lifecycle events for this project" icon={Activity} flush>
+        {logsLoading ? (
+          <div className="divide-y">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-6 px-5 py-3">
+                <Skeleton className="h-5 w-32 rounded-full" />
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-4 w-48" />
+                <Skeleton className="ml-auto h-4 w-20" />
+              </div>
+            ))}
+          </div>
+        ) : logs.length === 0 ? (
+          <EmptyState compact icon={Activity} title="No events recorded yet" description="Events appear here once notifications are sent." className="py-10" />
+        ) : (
           <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-12">
-                  <Checkbox
-                    checked={selectedNotifications.length === filteredNotifications.length}
-                    onCheckedChange={handleSelectAll}
-                  />
-                </TableHead>
-
-                <TableHead>Project</TableHead>
-                <TableHead>Website</TableHead>
-                <TableHead>Sent</TableHead>
-                <TableHead>Clicked</TableHead>
-                <TableHead>Failed</TableHead>
-                <TableHead>Closed</TableHead>
-                <TableHead>Dropped</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredNotifications.map((notification) => (
-                <TableRow key={notification.id}>
-                  <TableCell>
-                    <Checkbox
-                      checked={selectedNotifications.includes(notification.id)}
-                      onCheckedChange={(checked) => handleSelectNotification(notification.id, checked as boolean)}
-                    />
-                  </TableCell>
-
-                  <TableCell>
-                    <Badge variant="outline">{notification.project.name}</Badge>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{notification.project.website.domain}</TableCell>
-                  <TableCell>
-                    <span className="font-medium">{notification.total_sent.toLocaleString()}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-medium">{notification.total_clicked.toLocaleString()}</span>
-                    {notification.total_clicked > 0 && (
-                      <div className="text-xs text-muted-foreground">
-                        {((notification.total_sent / notification.total_clicked) * 100).toFixed(1)}%
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-medium">{notification.total_failed.toLocaleString()}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-medium">{notification.total_closed.toLocaleString()}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-medium">{notification.total_dropped.toLocaleString()}</span>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {new Date(notification.created_at).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell className="text-center">
-                      <Button variant={"outline"} size={"sm"} >
-                        <Eye className="mr-2 h-4 w-4" />
-                        View Details
-                      </Button>
-                  </TableCell>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Event</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Notification ID</TableHead>
+                  <TableHead className="text-right">When</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {logs.map((log) => {
+                  const when = logTime(log)
+                  return (
+                    <TableRow key={log.id}>
+                      <TableCell>
+                        <Badge variant={eventVariant(log.event)} className="font-mono text-[11px]">{log.event}</Badge>
+                      </TableCell>
+                      <TableCell className="text-xs">{log.type != null ? notificationTypeLabel(log.type) : "—"}</TableCell>
+                      <TableCell className="max-w-[240px] truncate font-mono text-xs text-muted-foreground" title={log.notification_id ?? undefined}>
+                        {log.notification_id ?? "—"}
+                      </TableCell>
+                      <TableCell className="numeric whitespace-nowrap text-right text-xs text-muted-foreground" title={when?.toLocaleString()}>
+                        {when ? formatDistanceToNow(when, { addSuffix: true }) : "—"}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </SectionCard>
     </div>
   )
 }

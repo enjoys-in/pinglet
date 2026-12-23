@@ -36,6 +36,7 @@ export class NotificationLogEntity {
 	@Column({ nullable: true })
 	type!: string;
 
+	/** Unix epoch ms as a digit string — read with CAST(triggered_at AS BIGINT) by the dashboard. */
 	@Column({ nullable: true })
 	triggered_at!: string;
 
@@ -44,6 +45,10 @@ export class NotificationLogEntity {
 
 	@Column("jsonb", { nullable: true })
 	metadata!: Record<string, any>;
+
+	/** When the event happened (set by the flusher from the Kafka event timestamp). */
+	@CreateDateColumn({ type: "timestamp", default: () => "CURRENT_TIMESTAMP" })
+	created_at!: Date;
 
 	@DeleteDateColumn({ nullable: true })
 	deleted_at!: Date | null;

@@ -10,7 +10,8 @@ export interface ProjectDetailsResponse {
   deleted_at: string | null;
   is_active: boolean;
   website: Website;
-  webhooks: any[];
+  /** Not returned by GET /project/:id — webhooks are account-level (see API.getAllWebhooks). */
+  webhooks?: any[];
   category: Category;
   quiet_hours?: QuietHours | null;
   rate_limit?: RateLimit | null;
@@ -72,8 +73,10 @@ interface Category {
 
 
 export interface AllProjectsResponse {
+  website_id?: number
+  website_name?: string
   website_domain: string
-  sent_notications?: number
+  sent_notifications?: number
   total_clicked?: number
   id: number
   unique_id: string
@@ -82,7 +85,7 @@ export interface AllProjectsResponse {
   logo: string
   category_name: string
   category_slug: string
-  subscriptions: string
+  subscriptions: number | string
   is_active: boolean
 }
 

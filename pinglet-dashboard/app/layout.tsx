@@ -1,10 +1,11 @@
 import "./globals.css"
 import type React from "react"
 import type { Metadata, Viewport } from "next"
-import { Inter } from "next/font/google"
+import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
 import NextTopLoader from "nextjs-toploader"
+import Script from "next/script"
 import {
   BRAND_DOMAIN,
   BRAND_NAME,
@@ -18,7 +19,9 @@ import {
   TWITTER_HANDLE,
 } from "@/lib/seo"
 
-const inter = Inter({ subsets: ["latin"] })
+const fontSans = Geist({ subsets: ["latin"], variable: "--font-sans", display: "swap" })
+const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" })
+const fontDisplay = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", display: "swap" })
 
 const DEFAULT_TITLE = "Pinglet — Web Push & Real-Time Notification Service | Powered by enjoys.in"
 const DEFAULT_DESCRIPTION =
@@ -259,14 +262,16 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
+      <body className={`${fontSans.variable} ${fontMono.variable} ${fontDisplay.variable} font-sans`}>
+        {/* Runtime config (env read per request on the server) — must run before any app code. */}
+        <Script src="/runtime-config.js" strategy="beforeInteractive" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(jsonLd),
           }}
         />
-        <NextTopLoader color="hsl(262, 83%, 58%)" />
+        <NextTopLoader color="hsl(256, 84%, 60%)" showSpinner={false} height={2} />
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
           <Toaster />

@@ -1,12 +1,11 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Video, Loader2, Trash2, Play, ChevronLeft, ChevronRight } from "lucide-react"
+import { Video, Trash2, Play, ChevronLeft, ChevronRight, MoreHorizontal, FolderOpen } from "lucide-react"
 import { API } from "@/lib/api/handler"
 import { useRouter } from "next/navigation"
 import {
@@ -18,8 +17,18 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { TableSkeleton } from "@/components/dashboard/skeletons"
+import type { SessionRecordingRow } from "@/lib/interfaces/session-recording.interface"
 
 interface Project {
   id: number
@@ -29,10 +38,11 @@ interface Project {
 
 export function SessionsClient({ projects }: { projects: Project[] }) {
   const [selectedProject, setSelectedProject] = useState<string>("")
-  const [recordings, setRecordings] = useState<any[]>([])
+  const [recordings, setRecordings] = useState<SessionRecordingRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [offset, setOffset] = useState(0)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
   const limit = 20
   const router = useRouter()
 
@@ -71,114 +81,182 @@ export function SessionsClient({ projects }: { projects: Project[] }) {
     fetchRecordings(selectedProject, newOffset)
   }
 
+  const projectList = projects ?? []
+  const pageCount = Math.max(1, Math.ceil(total / limit))
+
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Session Recordings</h1>
-          <p className="text-sm text-muted-foreground">Replay user sessions to understand behavior</p>
-        </div>
-        <Select value={selectedProject} onValueChange={setSelectedProject}>
-          <SelectTrigger className="w-[220px]">
-            <SelectValue placeholder="Select project" />
-          </SelectTrigger>
-          <SelectContent>
-            {projects.map((p) => (
-              <SelectItem key={p.id} value={p.unique_id}>{p.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <PageHeader
+        eyebrow="Insights"
+        title="Session recordings"
+        description="Replay real visitor sessions to see how people use your site."
+        actions={
+          <Select value={selectedProject} onValueChange={setSelectedProject}>
+            <SelectTrigger className="w-[220px]" aria-label="Select project">
+              <SelectValue placeholder="Select project" />
+            </SelectTrigger>
+            <SelectContent>
+              {projectList.map((p) => (
+                <SelectItem key={p.id} value={p.unique_id}>{p.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
 
       {!selectedProject ? (
-        <Card>
-          <CardContent className="py-16 text-center text-muted-foreground">
-            <Video className="h-10 w-10 mx-auto mb-3 opacity-40" />
-            <p>Select a project to view session recordings</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={projectList.length === 0 ? FolderOpen : Video}
+          title={projectList.length === 0 ? "No projects yet" : "Select a project"}
+          description={
+            projectList.length === 0
+              ? "Create a project and install the SDK to start recording sessions."
+              : "Choose a project above to browse its recorded sessions."
+          }
+        />
       ) : loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <TableSkeleton columns={6} rows={8} />
       ) : (
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold">Recordings</CardTitle>
-                <CardDescription className="text-xs">{total} total recordings</CardDescription>
-              </div>
+        <div className="panel overflow-hidden">
+          <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+            <div>
+              <h2 className="text-[15px] font-semibold tracking-tight">Recordings</h2>
+              <p className="text-[13px] text-muted-foreground">One row per visitor session, newest first</p>
             </div>
-          </CardHeader>
-          <CardContent>
-            {recordings.length > 0 ? (
-              <>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="text-xs">Visitor ID</TableHead>
-                      <TableHead className="text-xs">Page URL</TableHead>
-                      <TableHead className="text-xs text-right">Duration</TableHead>
-                      <TableHead className="text-xs text-right">Events</TableHead>
-                      <TableHead className="text-xs">Created</TableHead>
-                      <TableHead className="text-xs text-right">Actions</TableHead>
+            <span className="numeric text-xs text-muted-foreground">{total.toLocaleString()} total</span>
+          </div>
+          {recordings.length > 0 ? (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Visitor</TableHead>
+                    <TableHead>Page URL</TableHead>
+                    <TableHead className="text-right">Duration</TableHead>
+                    <TableHead className="text-right">Events</TableHead>
+                    <TableHead className="hidden text-right lg:table-cell">Chunks</TableHead>
+                    <TableHead>Started</TableHead>
+                    <TableHead className="w-[120px] text-right">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recordings.map((rec) => (
+                    <TableRow key={rec.id}>
+                      <TableCell className="font-mono text-xs">{rec.visitor_id?.slice(0, 12)}…</TableCell>
+                      <TableCell className="max-w-[240px] truncate font-mono text-xs text-muted-foreground" title={rec.page_url ?? undefined}>
+                        {rec.page_url}
+                      </TableCell>
+                      <TableCell className="numeric text-right text-[13px]">
+                        {rec.duration_ms ? `${Math.round(rec.duration_ms / 1000)}s` : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Badge variant="muted" className="numeric">{rec.event_count ?? "—"}</Badge>
+                      </TableCell>
+                      <TableCell className="numeric hidden text-right text-[13px] text-muted-foreground lg:table-cell">
+                        {rec.session_id ? rec.chunk_count : "—"}
+                      </TableCell>
+                      <TableCell className="numeric whitespace-nowrap text-xs text-muted-foreground">
+                        {rec.created_at ? new Date(rec.created_at).toLocaleString() : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 gap-1 px-2 text-xs"
+                            onClick={() => router.push(`/u/sessions/${rec.id}`)}
+                          >
+                            <Play className="h-3 w-3" />
+                            Replay
+                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Recording actions">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => router.push(`/u/sessions/${rec.id}`)}>
+                                <Play className="mr-2 h-4 w-4" />
+                                Watch replay
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => setDeleteId(rec.id)}
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recordings.map((rec: any) => (
-                      <TableRow key={rec.id}>
-                        <TableCell className="text-xs font-mono">{rec.visitor_id?.slice(0, 12)}…</TableCell>
-                        <TableCell className="text-xs max-w-[200px] truncate">{rec.page_url}</TableCell>
-                        <TableCell className="text-xs text-right">{rec.duration_ms ? `${Math.round(rec.duration_ms / 1000)}s` : "—"}</TableCell>
-                        <TableCell className="text-xs text-right">
-                          <Badge variant="secondary" className="text-[10px]">{rec.event_count ?? "—"}</Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{rec.created_at ? new Date(rec.created_at).toLocaleString() : "—"}</TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => router.push(`/u/sessions/${rec.id}`)}>
-                              <Play className="h-3.5 w-3.5" />
-                            </Button>
-                            <AlertDialog>
-                              <AlertDialogTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive">
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </AlertDialogTrigger>
-                              <AlertDialogContent>
-                                <AlertDialogHeader>
-                                  <AlertDialogTitle>Delete recording?</AlertDialogTitle>
-                                  <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                  <AlertDialogAction onClick={() => handleDelete(rec.id)}>Delete</AlertDialogAction>
-                                </AlertDialogFooter>
-                              </AlertDialogContent>
-                            </AlertDialog>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                <div className="flex items-center justify-end gap-2 mt-4">
-                  <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => handlePageChange(Math.max(0, offset - limit))}>
+                  ))}
+                </TableBody>
+              </Table>
+              <div className="flex items-center justify-between gap-2 border-t px-4 py-2.5">
+                <span className="numeric text-xs text-muted-foreground">
+                  Page {Math.floor(offset / limit) + 1} of {pageCount}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    disabled={offset === 0}
+                    onClick={() => handlePageChange(Math.max(0, offset - limit))}
+                    aria-label="Previous page"
+                  >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <span className="text-xs text-muted-foreground">Page {Math.floor(offset / limit) + 1} of {Math.ceil(total / limit)}</span>
-                  <Button variant="outline" size="sm" disabled={offset + limit >= total} onClick={() => handlePageChange(offset + limit)}>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    disabled={offset + limit >= total}
+                    onClick={() => handlePageChange(offset + limit)}
+                    aria-label="Next page"
+                  >
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
-              </>
-            ) : (
-              <div className="py-8 text-center text-sm text-muted-foreground">No recordings found for this project</div>
-            )}
-          </CardContent>
-        </Card>
+              </div>
+            </>
+          ) : (
+            <EmptyState
+              compact
+              icon={Video}
+              title="No recordings yet"
+              description="Recordings appear here once session recording runs on this project's site."
+            />
+          )}
+        </div>
       )}
+
+      <AlertDialog open={deleteId !== null} onOpenChange={(open) => !open && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete recording?</AlertDialogTitle>
+            <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                if (deleteId) handleDelete(deleteId)
+                setDeleteId(null)
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

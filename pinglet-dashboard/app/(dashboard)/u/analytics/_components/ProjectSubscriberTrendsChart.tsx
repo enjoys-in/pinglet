@@ -1,19 +1,19 @@
 "use client"
 
-import { useState, useCallback, useMemo } from "react"
-import { AreaChart, Area, XAxis, CartesianGrid } from "recharts"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart"
+import { useState, useCallback, useMemo, useId } from "react"
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid } from "recharts"
+import { FolderKanban } from "lucide-react"
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, type ChartConfig } from "@/components/ui/chart"
 import { API } from "@/lib/api/handler"
 import { fillTimeBuckets } from "@/lib/helper"
-import { Loader2 } from "lucide-react"
+import { AXIS_PROPS, AnalyticsChartCard, AreaGradient, RangeSelect } from "./chart-shell"
 
 const defaultColors = [
-  "hsl(262, 83%, 58%)",
-  "hsl(172, 66%, 50%)",
-  "hsl(25, 95%, 53%)",
-  "hsl(217, 91%, 60%)",
+  "hsl(var(--chart-1))",
+  "hsl(var(--chart-2))",
+  "hsl(var(--chart-3))",
+  "hsl(var(--chart-4))",
+  "hsl(var(--chart-5))",
 ]
 
 interface ProjectMeta {
@@ -32,12 +32,13 @@ export function ProjectSubscriberTrendsChart({ initialData }: Props) {
   const [timeFilter, setTimeFilter] = useState("daily")
   const [rawData, setRawData] = useState(initialData)
   const [loading, setLoading] = useState(false)
+  const gid = useId().replace(/:/g, "")
 
   const projects = rawData?.projects ?? []
   const data = fillTimeBuckets(rawData?.data ?? [], timeFilter)
 
   const chartConfig = useMemo(() => {
-    const cfg: Record<string, { label: string; color: string }> = {}
+    const cfg: ChartConfig = {}
     projects.forEach((p, i) => {
       cfg[p.key] = { label: p.label, color: defaultColors[i % defaultColors.length] }
     })
@@ -58,52 +59,40 @@ export function ProjectSubscriberTrendsChart({ initialData }: Props) {
   }, [])
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <div>
-          <CardTitle>Project Subscriber Trends</CardTitle>
-          <CardDescription>Compare subscriber trends across projects</CardDescription>
-        </div>
-        <Select value={timeFilter} onValueChange={handleFilterChange}>
-          <SelectTrigger className="w-[140px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="5min">Last 5 Minutes</SelectItem>
-            <SelectItem value="1hour">Last 1 Hour</SelectItem>
-            <SelectItem value="daily">Daily</SelectItem>
-            <SelectItem value="weekly">Weekly</SelectItem>
-            <SelectItem value="monthly">Monthly</SelectItem>
-          </SelectContent>
-        </Select>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="h-[400px] flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-        ) : data.length === 0 ? (
-          <div className="h-[400px] flex items-center justify-center text-sm text-muted-foreground">No data available</div>
-        ) : (
-          <ChartContainer config={chartConfig} className="h-[400px] w-full">
-            <AreaChart accessibilityLayer data={data} margin={{ left: 12, right: 12 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
-              <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-              {projects.map((p, i) => (
-                <Area
-                  key={p.key}
-                  dataKey={p.key}
-                  type="monotone"
-                  fill={`var(--color-${p.key})`}
-                  fillOpacity={0.4}
-                  stroke={`var(--color-${p.key})`}
-                  stackId={String.fromCharCode(97 + i)}
-                />
-              ))}
-              <ChartLegend content={<ChartLegendContent />} />
-            </AreaChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
+    <AnalyticsChartCard
+      title="Project subscriber trends"
+      description="Compare subscriber activity across projects"
+      icon={FolderKanban}
+      height={320}
+      loading={loading}
+      empty={data.length === 0}
+      actions={<RangeSelect label="Project subscriber trends time range" value={timeFilter} onChange={handleFilterChange} />}
+    >
+      <ChartContainer config={chartConfig} className="aspect-auto h-full w-full">
+        <AreaChart accessibilityLayer data={data} margin={{ left: 0, right: 8, top: 8 }}>
+          <defs>
+            {projects.map((p, i) => (
+              <AreaGradient key={p.key} id={`${gid}-p${i}`} color={`var(--color-${p.key})`} />
+            ))}
+          </defs>
+          <CartesianGrid vertical={false} strokeDasharray="3 3" />
+          <XAxis dataKey="time" {...AXIS_PROPS} minTickGap={24} />
+          <YAxis {...AXIS_PROPS} width={36} allowDecimals={false} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+          {projects.map((p, i) => (
+            <Area
+              key={p.key}
+              dataKey={p.key}
+              type="monotone"
+              fill={`url(#${gid}-p${i})`}
+              strokeWidth={2}
+              stroke={`var(--color-${p.key})`}
+              stackId={String.fromCharCode(97 + i)}
+            />
+          ))}
+          <ChartLegend content={<ChartLegendContent />} />
+        </AreaChart>
+      </ChartContainer>
+    </AnalyticsChartCard>
   )
 }

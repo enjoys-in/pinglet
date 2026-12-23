@@ -1,29 +1,15 @@
-import React from 'react'
-import Link from 'next/link'
-import { ArrowLeft, Lock } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { redirect } from "next/navigation"
 
-export default function ResetPasswordPage() {
-  return (
-    <div className="rounded-2xl border border-border/50 bg-card p-8 text-center">
-      <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10">
-        <Lock className="size-5 text-primary" />
-      </div>
-      <h1 className="text-2xl font-bold tracking-tight">Reset Password</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Please use the link sent to your email to reset your password.
-      </p>
-      <div className="mt-6 space-y-3">
-        <Link href="/forgot-password" className="block">
-          <Button className="w-full rounded-xl font-medium shadow-sm shadow-primary/20">
-            Request Reset Link
-          </Button>
-        </Link>
-        <Link href="/auth/login" className="inline-flex items-center text-sm text-primary hover:underline">
-          <ArrowLeft className="mr-1.5 size-3.5" />
-          Back to login
-        </Link>
-      </div>
-    </div>
-  )
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
+
+/** Legacy URL. Keeps old links working by forwarding to /reset-password with the query string intact. */
+export default async function LegacyResetPasswordPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (Array.isArray(value)) value.forEach((v) => query.append(key, v))
+    else if (value !== undefined) query.set(key, value)
+  }
+  const qs = query.toString()
+  redirect(qs ? `/reset-password?${qs}` : "/reset-password")
 }

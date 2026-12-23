@@ -16,6 +16,8 @@ import {
     SendHorizontal, RotateCcw, ExternalLink
 } from "lucide-react"
 import Link from "next/link"
+import { PageHero } from "@/components/marketing/page-hero"
+import { Container } from "@/components/marketing/layout-primitives"
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 type NotificationType = "-1" | "0" | "1" | "2"
@@ -112,11 +114,11 @@ const INITIAL_STATE: PayloadState = {
     progressBarColor: "",
 }
 
-const TYPE_INFO: Record<NotificationType, { label: string; icon: typeof Bell; color: string; desc: string }> = {
-    "0": { label: "Glassmorphism", icon: Layers, color: "from-purple-600 to-pink-500", desc: "Frosted-glass card — primary in-app renderer" },
-    "2": { label: "Compat Alias", icon: Monitor, color: "from-emerald-500 to-teal-500", desc: "Backward compat — same as Type 0" },
-    "-1": { label: "Browser Push", icon: Smartphone, color: "from-blue-600 to-cyan-500", desc: "Native OS notification via service worker" },
-    "1": { label: "Custom Template", icon: Code2, color: "from-amber-500 to-orange-500", desc: "Server-stored HTML template with variables" },
+const TYPE_INFO: Record<NotificationType, { label: string; icon: typeof Bell; desc: string }> = {
+    "0": { label: "Glassmorphism", icon: Layers, desc: "Frosted-glass card — primary in-app renderer" },
+    "2": { label: "Compat Alias", icon: Monitor, desc: "Backward compat — same as Type 0" },
+    "-1": { label: "Browser Push", icon: Smartphone, desc: "Native OS notification via service worker" },
+    "1": { label: "Custom Template", icon: Code2, desc: "Server-stored HTML template with variables" },
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────────
@@ -237,8 +239,8 @@ export default function PayloadCreatorPage() {
     const buildCurl = useCallback(() => {
         const payload = buildPayload()
         const json = JSON.stringify(payload, null, 2)
-        return `curl -X POST https://pinglet.enjoys.in/api/v1/notifications/send \\\n  -H "Content-Type: application/json" \\\n  -H "X-Project-ID: ${state.projectId || "YOUR_PROJECT_ID"}" \\\n  -d '${json}'`
-    }, [buildPayload, state.projectId])
+        return `curl -X POST https://pinglet.enjoys.in/api/v1/notifications/send \\\n  -H "Content-Type: application/json" \\\n  -H "x-pinglet-secret: YOUR_PROJECT_SECRET" \\\n  -d '${json}'`
+    }, [buildPayload])
 
     // ─── Generate fetch() code ──────────────────────────────────────────────────
     const buildFetch = useCallback(() => {
@@ -248,14 +250,14 @@ export default function PayloadCreatorPage() {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
-    "X-Project-ID": "${state.projectId || "YOUR_PROJECT_ID"}",
+    "x-pinglet-secret": process.env.PINGLET_SECRET,
   },
   body: JSON.stringify(${json}),
 });
 
 const result = await response.json();
 console.log(result);`
-    }, [buildPayload, state.projectId])
+    }, [buildPayload])
 
     const copyToClipboard = (text: string, label: string) => {
         navigator.clipboard.writeText(text)
@@ -268,49 +270,36 @@ console.log(result);`
     const currentInfo = TYPE_INFO[state.type]
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/30">
-            {/* Hero */}
-            <div className="relative overflow-hidden border-b border-border/40">
-                <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-transparent to-purple-500/5" />
-                <div className="relative max-w-7xl mx-auto px-6 py-12 md:py-16 text-center">
-                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-sm font-medium mb-4">
-                        <Code2 className="w-3.5 h-3.5" />
-                        Payload Creator
-                    </div>
-                    <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground mb-3">
-                        Notification Payload Builder
-                    </h1>
-                    <p className="text-muted-foreground max-w-2xl mx-auto mb-6">
-                        Visually build your notification payload for any type. Get ready-to-use JSON, cURL, and fetch code.
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-3">
-                        <Link href="/docs">
-                            <Button variant="outline" size="sm" className="rounded-full gap-1.5">
-                                <Zap className="w-3.5 h-3.5" /> Docs
-                            </Button>
-                        </Link>
-                        <Link href="/demo">
-                            <Button variant="outline" size="sm" className="rounded-full gap-1.5">
-                                <ExternalLink className="w-3.5 h-3.5" /> Live Demo
-                            </Button>
-                        </Link>
-                    </div>
-                </div>
-            </div>
+        <main id="main" className="flex-1">
+            <PageHero
+                eyebrow="Payload creator"
+                title="Notification Payload Builder"
+                description="Visually build your notification payload for any type. Get ready-to-use JSON, cURL, and fetch code."
+                actions={
+                    <>
+                        <Button asChild size="sm" variant="outline" className="gap-1.5">
+                            <Link href="/docs"><Zap className="w-3.5 h-3.5" /> Docs</Link>
+                        </Button>
+                        <Button asChild size="sm" variant="outline" className="gap-1.5">
+                            <Link href="/demo"><ExternalLink className="w-3.5 h-3.5" /> Live Demo</Link>
+                        </Button>
+                    </>
+                }
+            />
 
-            <div className="max-w-7xl mx-auto px-6 py-8">
+            <Container className="py-12 md:py-16">
                 <div className="grid grid-cols-1 xl:grid-cols-5 gap-8">
                     {/* ── Left: Builder Form (3/5) ── */}
                     <div className="xl:col-span-3 space-y-6">
                         {/* Project ID */}
-                        <Card className="border-border/50">
+                        <Card>
                             <CardContent className="p-5">
-                                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3 block">Project ID</Label>
+                                <Label className="eyebrow mb-3 block">Project ID</Label>
                                 <Input
                                     placeholder="your-24-char-project-id"
                                     value={state.projectId}
                                     onChange={e => set("projectId", e.target.value)}
-                                    className="bg-muted/30 font-mono text-sm"
+                                    className="bg-surface font-mono text-sm"
                                     maxLength={24}
                                 />
                                 <p className="text-[10px] text-muted-foreground mt-1.5">Exactly 24 characters. Found in your Pinglet dashboard.</p>
@@ -327,17 +316,18 @@ console.log(result);`
                                         key={id}
                                         type="button"
                                         onClick={() => set("type", id)}
-                                        className={`text-left p-4 rounded-xl border-2 transition-all ${isActive
-                                                ? "border-primary bg-primary/5 shadow-md scale-[1.02]"
-                                                : "border-border/50 bg-card/50 hover:border-border hover:shadow-sm"
+                                        aria-pressed={isActive}
+                                        className={`relative overflow-hidden text-left p-4 rounded-xl border bg-card shadow-sm transition-[border-color,box-shadow] ${isActive
+                                                ? "border-primary/60 ring-1 ring-primary/40 shadow-md"
+                                                : "hover:border-primary/30 hover:shadow-md"
                                             }`}
                                     >
-                                        <div className={`inline-flex p-2 rounded-lg bg-gradient-to-br ${info.color} mb-2`}>
-                                            <Icon className="w-4 h-4 text-white" />
+                                        <div className={`inline-flex p-2 rounded-lg mb-2 transition-colors ${isActive ? "bg-primary text-primary-foreground" : "bg-primary-soft text-primary"}`}>
+                                            <Icon className="w-4 h-4" />
                                         </div>
                                         <h3 className="text-sm font-semibold text-foreground">{info.label}</h3>
                                         <p className="text-[10px] text-muted-foreground mt-0.5">{info.desc}</p>
-                                        <Badge variant={isActive ? "default" : "secondary"} className="text-[9px] mt-2 px-1.5 py-0">
+                                        <Badge variant={isActive ? "soft" : "muted"} className="font-mono text-[9px] mt-2 px-1.5 py-0">
                                             Type {id}
                                         </Badge>
                                     </button>
@@ -349,7 +339,7 @@ console.log(result);`
                         {(state.type === "0" || state.type === "2") && (
                             <div className="space-y-5">
                                 {/* Content */}
-                                <Card className="border-border/50">
+                                <Card>
                                     <CardHeader className="pb-3">
                                         <CardTitle className="text-sm flex items-center gap-2">
                                             <Bell className="w-4 h-4 text-primary" /> Content
@@ -358,37 +348,37 @@ console.log(result);`
                                     <CardContent className="space-y-4 pt-0">
                                         <div>
                                             <Label className="text-xs">Title <span className="text-destructive">*</span></Label>
-                                            <Input placeholder="Hello from Pinglet!" value={state.title} onChange={e => set("title", e.target.value)} className="bg-muted/30 mt-1" />
+                                            <Input placeholder="Hello from Pinglet!" value={state.title} onChange={e => set("title", e.target.value)} className="bg-surface mt-1" />
                                         </div>
                                         <div>
                                             <Label className="text-xs">Description</Label>
-                                            <Textarea placeholder="Notification body..." value={state.description} onChange={e => set("description", e.target.value)} rows={2} className="bg-muted/30 mt-1 resize-none" />
+                                            <Textarea placeholder="Notification body..." value={state.description} onChange={e => set("description", e.target.value)} rows={2} className="bg-surface mt-1 resize-none" />
                                         </div>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
                                                 <Label className="text-xs">Icon <span className="text-muted-foreground">(URL, emoji, SVG, base64)</span></Label>
-                                                <Input placeholder="🔔 or https://..." value={state.icon} onChange={e => set("icon", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="🔔 or https://..." value={state.icon} onChange={e => set("icon", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                             <div>
                                                 <Label className="text-xs">Logo URL</Label>
-                                                <Input placeholder="https://..." value={state.logo} onChange={e => set("logo", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="https://..." value={state.logo} onChange={e => set("logo", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
                                                 <Label className="text-xs">Click-Through URL</Label>
-                                                <Input placeholder="https://example.com" value={state.url} onChange={e => set("url", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="https://example.com" value={state.url} onChange={e => set("url", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                             <div>
                                                 <Label className="text-xs">Tag <span className="text-muted-foreground">(dedup key)</span></Label>
-                                                <Input placeholder="promo-summer-2026" value={state.tag} onChange={e => set("tag", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="promo-summer-2026" value={state.tag} onChange={e => set("tag", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                         </div>
                                     </CardContent>
                                 </Card>
 
                                 {/* Media */}
-                                <Card className="border-border/50">
+                                <Card>
                                     <CardHeader className="pb-3">
                                         <CardTitle className="text-sm">Media Attachment</CardTitle>
                                     </CardHeader>
@@ -399,7 +389,8 @@ console.log(result);`
                                                     key={mt || "none"}
                                                     type="button"
                                                     onClick={() => set("mediaType", mt)}
-                                                    className={`py-2 px-3 rounded-lg border-2 text-xs font-medium transition-all text-center ${state.mediaType === mt ? "border-primary bg-primary/5 text-primary" : "border-border/50 text-muted-foreground hover:border-border"
+                                                    aria-pressed={state.mediaType === mt}
+                                                    className={`py-2 px-3 rounded-lg border text-xs font-medium capitalize transition-colors text-center ${state.mediaType === mt ? "border-primary/60 bg-primary-soft text-primary" : "bg-surface text-muted-foreground hover:border-primary/30 hover:text-foreground"
                                                         }`}
                                                 >
                                                     {mt || "None"}
@@ -409,14 +400,14 @@ console.log(result);`
                                         {state.mediaType && (
                                             <div>
                                                 <Label className="text-xs">Media Source URL</Label>
-                                                <Input placeholder="https://..." value={state.mediaSrc} onChange={e => set("mediaSrc", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="https://..." value={state.mediaSrc} onChange={e => set("mediaSrc", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                         )}
                                     </CardContent>
                                 </Card>
 
                                 {/* Buttons */}
-                                <Card className="border-border/50">
+                                <Card>
                                     <CardHeader className="pb-3">
                                         <div className="flex items-center justify-between">
                                             <CardTitle className="text-sm flex items-center gap-2">
@@ -431,11 +422,11 @@ console.log(result);`
                                     </CardHeader>
                                     <CardContent className="space-y-3 pt-0">
                                         {state.buttons.length === 0 && (
-                                            <p className="text-xs text-muted-foreground text-center py-4">No buttons. Click &quot;Add&quot; to attach action buttons.</p>
+                                            <p className="rounded-lg border border-dashed text-xs text-muted-foreground text-center py-4">No buttons. Click &quot;Add&quot; to attach action buttons.</p>
                                         )}
                                         {state.buttons.map((btn, i) => (
-                                            <div key={i} className="p-3 rounded-lg border border-border/50 bg-muted/20 space-y-2 relative">
-                                                <button type="button" onClick={() => removeButton(i)} className="absolute top-2 right-2 p-1 rounded text-muted-foreground hover:text-destructive"><Trash2 className="w-3.5 h-3.5" /></button>
+                                            <div key={i} className="p-3 rounded-lg border bg-surface space-y-2 relative">
+                                                <button type="button" aria-label={`Remove button ${i + 1}`} onClick={() => removeButton(i)} className="absolute top-2 right-2 p-1 rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"><Trash2 className="w-3.5 h-3.5" /></button>
                                                 <div className="grid grid-cols-2 gap-2 pr-8">
                                                     <div>
                                                         <Label className="text-[10px]">Label</Label>
@@ -480,15 +471,16 @@ console.log(result);`
                                 </Card>
 
                                 {/* Overrides */}
-                                <Card className="border-border/50">
+                                <Card>
                                     <CardHeader className="pb-0">
                                         <button
                                             type="button"
+                                            aria-expanded={state.showOverrides}
                                             className="w-full flex items-center justify-between"
                                             onClick={() => set("showOverrides", !state.showOverrides)}
                                         >
                                             <CardTitle className="text-sm flex items-center gap-2">
-                                                Overrides <Badge variant="secondary" className="text-[9px]">Premium</Badge>
+                                                Overrides <Badge variant="soft" className="text-[9px]">Premium</Badge>
                                             </CardTitle>
                                             {state.showOverrides ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
                                         </button>
@@ -499,7 +491,7 @@ console.log(result);`
                                                 <div>
                                                     <Label className="text-[10px]">Position</Label>
                                                     <Select value={state.position} onValueChange={v => set("position", v)}>
-                                                        <SelectTrigger className="bg-muted/30 h-8 text-xs mt-0.5"><SelectValue placeholder="Default" /></SelectTrigger>
+                                                        <SelectTrigger className="bg-surface h-8 text-xs mt-0.5"><SelectValue placeholder="Default" /></SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value="top-right">Top Right</SelectItem>
                                                             <SelectItem value="top-left">Top Left</SelectItem>
@@ -510,12 +502,12 @@ console.log(result);`
                                                 </div>
                                                 <div>
                                                     <Label className="text-[10px]">Duration (ms)</Label>
-                                                    <Input placeholder="5000" value={state.duration} onChange={e => set("duration", e.target.value)} className="bg-muted/30 h-8 text-xs mt-0.5" />
+                                                    <Input placeholder="5000" value={state.duration} onChange={e => set("duration", e.target.value)} className="bg-surface h-8 text-xs mt-0.5" />
                                                 </div>
                                                 <div>
                                                     <Label className="text-[10px]">Transition</Label>
                                                     <Select value={state.transition} onValueChange={v => set("transition", v)}>
-                                                        <SelectTrigger className="bg-muted/30 h-8 text-xs mt-0.5"><SelectValue placeholder="Default" /></SelectTrigger>
+                                                        <SelectTrigger className="bg-surface h-8 text-xs mt-0.5"><SelectValue placeholder="Default" /></SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value="fade">Fade</SelectItem>
                                                             <SelectItem value="slide">Slide</SelectItem>
@@ -525,12 +517,12 @@ console.log(result);`
                                                 </div>
                                                 <div>
                                                     <Label className="text-[10px]">Max Visible</Label>
-                                                    <Input placeholder="3" value={state.maxVisible} onChange={e => set("maxVisible", e.target.value)} className="bg-muted/30 h-8 text-xs mt-0.5" />
+                                                    <Input placeholder="3" value={state.maxVisible} onChange={e => set("maxVisible", e.target.value)} className="bg-surface h-8 text-xs mt-0.5" />
                                                 </div>
                                                 <div>
                                                     <Label className="text-[10px]">Theme Mode</Label>
                                                     <Select value={state.themeMode} onValueChange={v => set("themeMode", v)}>
-                                                        <SelectTrigger className="bg-muted/30 h-8 text-xs mt-0.5"><SelectValue placeholder="Auto" /></SelectTrigger>
+                                                        <SelectTrigger className="bg-surface h-8 text-xs mt-0.5"><SelectValue placeholder="Auto" /></SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value="auto">Auto</SelectItem>
                                                             <SelectItem value="light">Light</SelectItem>
@@ -540,23 +532,23 @@ console.log(result);`
                                                 </div>
                                                 <div>
                                                     <Label className="text-[10px]">Progress Bar Color</Label>
-                                                    <Input placeholder="#4da6ff" value={state.progressBarColor} onChange={e => set("progressBarColor", e.target.value)} className="bg-muted/30 h-8 text-xs mt-0.5" />
+                                                    <Input placeholder="#4da6ff" value={state.progressBarColor} onChange={e => set("progressBarColor", e.target.value)} className="bg-surface h-8 text-xs mt-0.5" />
                                                 </div>
                                             </div>
                                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2">
-                                                <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2">
+                                                <div className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2">
                                                     <Label className="text-[10px]">Auto Dismiss</Label>
                                                     <Switch checked={state.auto_dismiss} onCheckedChange={v => set("auto_dismiss", v)} />
                                                 </div>
-                                                <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2">
+                                                <div className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2">
                                                     <Label className="text-[10px]">Sound</Label>
                                                     <Switch checked={state.soundPlay} onCheckedChange={v => set("soundPlay", v)} />
                                                 </div>
-                                                <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2">
+                                                <div className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2">
                                                     <Label className="text-[10px]">Branding</Label>
                                                     <Switch checked={state.brandingShow} onCheckedChange={v => set("brandingShow", v)} />
                                                 </div>
-                                                <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2">
+                                                <div className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2">
                                                     <Label className="text-[10px]">Progress Bar</Label>
                                                     <Switch checked={state.progressBarShow} onCheckedChange={v => set("progressBarShow", v)} />
                                                 </div>
@@ -565,18 +557,18 @@ console.log(result);`
                                                 <div className="grid grid-cols-2 gap-3">
                                                     <div>
                                                         <Label className="text-[10px]">Sound URL</Label>
-                                                        <Input placeholder="https://..." value={state.soundSrc} onChange={e => set("soundSrc", e.target.value)} className="bg-muted/30 h-8 text-xs mt-0.5" />
+                                                        <Input placeholder="https://..." value={state.soundSrc} onChange={e => set("soundSrc", e.target.value)} className="bg-surface h-8 text-xs mt-0.5" />
                                                     </div>
                                                     <div>
                                                         <Label className="text-[10px]">Volume (0-1)</Label>
-                                                        <Input placeholder="0.5" value={state.soundVolume} onChange={e => set("soundVolume", e.target.value)} className="bg-muted/30 h-8 text-xs mt-0.5" />
+                                                        <Input placeholder="0.5" value={state.soundVolume} onChange={e => set("soundVolume", e.target.value)} className="bg-surface h-8 text-xs mt-0.5" />
                                                     </div>
                                                 </div>
                                             )}
                                             {state.brandingShow && (
                                                 <div>
                                                     <Label className="text-[10px]">Custom Branding HTML</Label>
-                                                    <Input placeholder='Powered by <b>Enjoys</b>' value={state.brandingHtml} onChange={e => set("brandingHtml", e.target.value)} className="bg-muted/30 h-8 text-xs mt-0.5" />
+                                                    <Input placeholder='Powered by <b>Enjoys</b>' value={state.brandingHtml} onChange={e => set("brandingHtml", e.target.value)} className="bg-surface h-8 text-xs mt-0.5" />
                                                 </div>
                                             )}
                                         </CardContent>
@@ -588,55 +580,55 @@ console.log(result);`
                         {/* ── Type -1: Browser Push Fields ── */}
                         {state.type === "-1" && (
                             <div className="space-y-5">
-                                <Card className="border-blue-500/20">
+                                <Card>
                                     <CardHeader className="pb-3">
                                         <CardTitle className="text-sm flex items-center gap-2">
-                                            <Smartphone className="w-4 h-4 text-blue-500" /> Browser Push Content
+                                            <Smartphone className="w-4 h-4 text-primary" /> Browser Push Content
                                         </CardTitle>
                                     </CardHeader>
                                     <CardContent className="space-y-4 pt-0">
                                         <div>
                                             <Label className="text-xs">Title <span className="text-destructive">*</span></Label>
-                                            <Input placeholder="Order Shipped" value={state.title} onChange={e => set("title", e.target.value)} className="bg-muted/30 mt-1" />
+                                            <Input placeholder="Order Shipped" value={state.title} onChange={e => set("title", e.target.value)} className="bg-surface mt-1" />
                                         </div>
                                         <div>
                                             <Label className="text-xs">Body</Label>
-                                            <Textarea placeholder="Your package is on the way." value={state.pushBody} onChange={e => set("pushBody", e.target.value)} rows={2} className="bg-muted/30 mt-1 resize-none" />
+                                            <Textarea placeholder="Your package is on the way." value={state.pushBody} onChange={e => set("pushBody", e.target.value)} rows={2} className="bg-surface mt-1 resize-none" />
                                         </div>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
                                                 <Label className="text-xs">Icon URL</Label>
-                                                <Input placeholder="https://icon.png" value={state.pushIcon} onChange={e => set("pushIcon", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="https://icon.png" value={state.pushIcon} onChange={e => set("pushIcon", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                             <div>
                                                 <Label className="text-xs">Badge URL</Label>
-                                                <Input placeholder="https://badge.png" value={state.pushBadge} onChange={e => set("pushBadge", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="https://badge.png" value={state.pushBadge} onChange={e => set("pushBadge", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-3">
                                             <div>
                                                 <Label className="text-xs">Image URL</Label>
-                                                <Input placeholder="https://hero.jpg" value={state.pushImage} onChange={e => set("pushImage", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="https://hero.jpg" value={state.pushImage} onChange={e => set("pushImage", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                             <div>
                                                 <Label className="text-xs">Tag (dedup)</Label>
-                                                <Input placeholder="order-123" value={state.pushTag} onChange={e => set("pushTag", e.target.value)} className="bg-muted/30 mt-1" />
+                                                <Input placeholder="order-123" value={state.pushTag} onChange={e => set("pushTag", e.target.value)} className="bg-surface mt-1" />
                                             </div>
                                         </div>
                                         <div>
                                             <Label className="text-xs">Click URL</Label>
-                                            <Input placeholder="https://example.com/track/123" value={state.pushUrl} onChange={e => set("pushUrl", e.target.value)} className="bg-muted/30 mt-1" />
+                                            <Input placeholder="https://example.com/track/123" value={state.pushUrl} onChange={e => set("pushUrl", e.target.value)} className="bg-surface mt-1" />
                                         </div>
                                         <div className="grid grid-cols-3 gap-3">
-                                            <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2">
+                                            <div className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2">
                                                 <Label className="text-[10px]">Require Interaction</Label>
                                                 <Switch checked={state.requireInteraction} onCheckedChange={v => set("requireInteraction", v)} />
                                             </div>
-                                            <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2">
+                                            <div className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2">
                                                 <Label className="text-[10px]">Silent</Label>
                                                 <Switch checked={state.silent} onCheckedChange={v => set("silent", v)} />
                                             </div>
-                                            <div className="flex items-center justify-between rounded-lg border border-border/50 px-3 py-2">
+                                            <div className="flex items-center justify-between rounded-lg border bg-surface px-3 py-2">
                                                 <Label className="text-[10px]">Renotify</Label>
                                                 <Switch checked={state.renotify} onCheckedChange={v => set("renotify", v)} />
                                             </div>
@@ -645,7 +637,7 @@ console.log(result);`
                                 </Card>
 
                                 {/* Push Buttons */}
-                                <Card className="border-blue-500/20">
+                                <Card>
                                     <CardHeader className="pb-3">
                                         <div className="flex items-center justify-between">
                                             <CardTitle className="text-sm">Actions <span className="text-xs text-muted-foreground font-normal">(max 2 — browser limit)</span></CardTitle>
@@ -656,8 +648,8 @@ console.log(result);`
                                     </CardHeader>
                                     <CardContent className="space-y-3 pt-0">
                                         {state.buttons.map((btn, i) => (
-                                            <div key={i} className="p-3 rounded-lg border border-border/50 bg-muted/20 relative">
-                                                <button type="button" onClick={() => removeButton(i)} className="absolute top-2 right-2 p-1 rounded text-muted-foreground hover:text-destructive"><Trash2 className="w-3.5 h-3.5" /></button>
+                                            <div key={i} className="p-3 rounded-lg border bg-surface relative">
+                                                <button type="button" aria-label={`Remove button ${i + 1}`} onClick={() => removeButton(i)} className="absolute top-2 right-2 p-1 rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"><Trash2 className="w-3.5 h-3.5" /></button>
                                                 <div className="grid grid-cols-2 gap-2 pr-8">
                                                     <div>
                                                         <Label className="text-[10px]">Title</Label>
@@ -683,16 +675,16 @@ console.log(result);`
 
                         {/* ── Type 1: Template Fields ── */}
                         {state.type === "1" && (
-                            <Card className="border-amber-500/20">
+                            <Card>
                                 <CardHeader className="pb-3">
                                     <CardTitle className="text-sm flex items-center gap-2">
-                                        <Code2 className="w-4 h-4 text-amber-500" /> Template
+                                        <Code2 className="w-4 h-4 text-primary" /> Template
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-4 pt-0">
                                     <div>
                                         <Label className="text-xs">Template ID <span className="text-destructive">*</span></Label>
-                                        <Input placeholder="42" value={state.templateId} onChange={e => set("templateId", e.target.value)} className="bg-muted/30 mt-1 font-mono" />
+                                        <Input placeholder="42" value={state.templateId} onChange={e => set("templateId", e.target.value)} className="bg-surface mt-1 font-mono" />
                                     </div>
                                     <div>
                                         <Label className="text-xs">Custom Template (JSON) <span className="text-destructive">*</span></Label>
@@ -701,11 +693,11 @@ console.log(result);`
                                             value={state.customTemplate}
                                             onChange={e => set("customTemplate", e.target.value)}
                                             rows={6}
-                                            className="bg-muted/30 mt-1 font-mono text-xs resize-none"
+                                            className="bg-surface mt-1 font-mono text-xs resize-none"
                                         />
                                         <p className="text-[10px] text-muted-foreground mt-1">Key-value object — shape depends on your template definition.</p>
                                     </div>
-                                    <div className="rounded-lg bg-amber-500/5 border border-amber-500/20 p-3">
+                                    <div className="rounded-lg bg-warning/5 border border-warning/30 p-3">
                                         <p className="text-[10px] text-muted-foreground">
                                             <strong className="text-foreground">Note:</strong> Type 1 must NOT include body or data fields. The template_id must reference an existing template in your dashboard.
                                         </p>
@@ -720,35 +712,37 @@ console.log(result);`
                         <div className="xl:sticky xl:top-6 space-y-4">
                             {/* Type Badge */}
                             <div className="flex items-center gap-3 pb-2">
-                                <div className={`p-2 rounded-lg bg-gradient-to-br ${currentInfo.color}`}>
-                                    <currentInfo.icon className="w-4 h-4 text-white" />
+                                <div className="p-2 rounded-lg bg-primary-soft text-primary">
+                                    <currentInfo.icon className="w-4 h-4" />
                                 </div>
                                 <div>
                                     <p className="text-sm font-semibold">{currentInfo.label}</p>
-                                    <p className="text-[10px] text-muted-foreground">Type {state.type}</p>
+                                    <p className="font-mono text-[10px] text-muted-foreground">Type {state.type}</p>
                                 </div>
                             </div>
 
                             {/* Output Tabs */}
-                            <Card className="border-border/50 overflow-hidden">
-                                <div className={`h-1 bg-gradient-to-r ${currentInfo.color}`} />
+                            <Card className="overflow-hidden">
+                                <div className="h-0.5 bg-primary" />
                                 <CardContent className="p-0">
                                     <Tabs value={outputTab} onValueChange={setOutputTab}>
-                                        <TabsList className="w-full rounded-none border-b border-border/50 bg-muted/30 p-0.5">
-                                            <TabsTrigger value="json" className="rounded-lg text-xs flex-1 data-[state=active]:bg-background">JSON</TabsTrigger>
-                                            <TabsTrigger value="curl" className="rounded-lg text-xs flex-1 data-[state=active]:bg-background">cURL</TabsTrigger>
-                                            <TabsTrigger value="fetch" className="rounded-lg text-xs flex-1 data-[state=active]:bg-background">fetch()</TabsTrigger>
+                                        <TabsList className="w-full rounded-none border-b bg-surface p-0.5">
+                                            <TabsTrigger value="json" className="rounded-lg font-mono text-xs flex-1 data-[state=active]:bg-card data-[state=active]:shadow-xs">JSON</TabsTrigger>
+                                            <TabsTrigger value="curl" className="rounded-lg font-mono text-xs flex-1 data-[state=active]:bg-card data-[state=active]:shadow-xs">cURL</TabsTrigger>
+                                            <TabsTrigger value="fetch" className="rounded-lg font-mono text-xs flex-1 data-[state=active]:bg-card data-[state=active]:shadow-xs">fetch()</TabsTrigger>
                                         </TabsList>
 
                                         <TabsContent value="json" className="mt-0">
                                             <div className="relative">
                                                 <button
+                                                    type="button"
+                                                    aria-label={copied === "json" ? "Copied" : "Copy json"}
                                                     onClick={() => copyToClipboard(jsonPayload, "json")}
-                                                    className="absolute top-2 right-2 p-1.5 rounded-md bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground transition-all z-10"
+                                                    className="absolute top-2 right-2 p-1.5 rounded-md border bg-card/80 backdrop-blur hover:bg-muted text-muted-foreground hover:text-foreground transition-colors z-10"
                                                 >
-                                                    {copied === "json" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                                                    {copied === "json" ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
                                                 </button>
-                                                <pre className="p-4 text-xs font-mono overflow-auto max-h-[60vh] bg-[hsl(240,10%,4%)] text-[hsl(0,0%,80%)] leading-relaxed">
+                                                <pre className="p-4 text-xs font-mono overflow-auto max-h-[60vh] bg-surface text-foreground/90 leading-relaxed">
                                                     {jsonPayload}
                                                 </pre>
                                             </div>
@@ -757,12 +751,14 @@ console.log(result);`
                                         <TabsContent value="curl" className="mt-0">
                                             <div className="relative">
                                                 <button
+                                                    type="button"
+                                                    aria-label={copied === "curl" ? "Copied" : "Copy curl"}
                                                     onClick={() => copyToClipboard(buildCurl(), "curl")}
-                                                    className="absolute top-2 right-2 p-1.5 rounded-md bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground transition-all z-10"
+                                                    className="absolute top-2 right-2 p-1.5 rounded-md border bg-card/80 backdrop-blur hover:bg-muted text-muted-foreground hover:text-foreground transition-colors z-10"
                                                 >
-                                                    {copied === "curl" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                                                    {copied === "curl" ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
                                                 </button>
-                                                <pre className="p-4 text-xs font-mono overflow-auto max-h-[60vh] bg-[hsl(240,10%,4%)] text-[hsl(0,0%,80%)] leading-relaxed whitespace-pre-wrap">
+                                                <pre className="p-4 text-xs font-mono overflow-auto max-h-[60vh] bg-surface text-foreground/90 leading-relaxed whitespace-pre-wrap">
                                                     {buildCurl()}
                                                 </pre>
                                             </div>
@@ -771,17 +767,24 @@ console.log(result);`
                                         <TabsContent value="fetch" className="mt-0">
                                             <div className="relative">
                                                 <button
+                                                    type="button"
+                                                    aria-label={copied === "fetch" ? "Copied" : "Copy fetch"}
                                                     onClick={() => copyToClipboard(buildFetch(), "fetch")}
-                                                    className="absolute top-2 right-2 p-1.5 rounded-md bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground transition-all z-10"
+                                                    className="absolute top-2 right-2 p-1.5 rounded-md border bg-card/80 backdrop-blur hover:bg-muted text-muted-foreground hover:text-foreground transition-colors z-10"
                                                 >
-                                                    {copied === "fetch" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                                                    {copied === "fetch" ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
                                                 </button>
-                                                <pre className="p-4 text-xs font-mono overflow-auto max-h-[60vh] bg-[hsl(240,10%,4%)] text-[hsl(0,0%,80%)] leading-relaxed whitespace-pre-wrap">
+                                                <pre className="p-4 text-xs font-mono overflow-auto max-h-[60vh] bg-surface text-foreground/90 leading-relaxed whitespace-pre-wrap">
                                                     {buildFetch()}
                                                 </pre>
                                             </div>
                                         </TabsContent>
                                     </Tabs>
+                                    {(outputTab === "curl" || outputTab === "fetch") && (
+                                        <p className="border-t bg-card px-4 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                                            <code className="font-mono text-foreground">x-pinglet-secret</code> is a server-side key from your project page. Never ship it in browser code.
+                                        </p>
+                                    )}
                                 </CardContent>
                             </Card>
 
@@ -794,7 +797,7 @@ console.log(result);`
                                     className="flex-1 text-xs gap-1.5"
                                     onClick={() => copyToClipboard(jsonPayload, "json-btn")}
                                 >
-                                    {copied === "json-btn" ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                                    {copied === "json-btn" ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
                                     {copied === "json-btn" ? "Copied!" : "Copy JSON"}
                                 </Button>
                                 <Button
@@ -814,14 +817,14 @@ console.log(result);`
                                 >
                                     <Download className="w-3 h-3" /> Download
                                 </Button>
-                                <Button type="button" variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => setState(INITIAL_STATE)}>
+                                <Button type="button" variant="outline" size="sm" className="text-xs gap-1.5" aria-label="Reset payload" title="Reset" onClick={() => setState(INITIAL_STATE)}>
                                     <RotateCcw className="w-3 h-3" />
                                 </Button>
                             </div>
 
                             {/* Quick hints */}
-                            <div className="rounded-xl border border-border/50 bg-muted/30 p-4 space-y-2">
-                                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Quick Reference</p>
+                            <div className="panel bg-surface p-4 space-y-2">
+                                <p className="eyebrow">Quick Reference</p>
                                 <div className="space-y-1.5 text-[10px] text-muted-foreground">
                                     {state.type === "0" || state.type === "2" ? (
                                         <>
@@ -849,16 +852,16 @@ console.log(result);`
                                         </>
                                     )}
                                 </div>
-                                <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-border/30">
-                                    <Badge variant="outline" className="text-[9px]">Type: {state.type}</Badge>
-                                    <Badge variant="outline" className="text-[9px]">SDK v0.0.3</Badge>
-                                    <Badge variant="outline" className="text-[9px]">Rate: 30 req/min</Badge>
+                                <div className="flex flex-wrap gap-1.5 pt-1.5 border-t">
+                                    <Badge variant="outline" className="font-mono text-[9px] font-normal">Type: {state.type}</Badge>
+                                    <Badge variant="outline" className="font-mono text-[9px] font-normal">SDK v0.0.3</Badge>
+                                    <Badge variant="outline" className="font-mono text-[9px] font-normal">Rate: 30 req/min</Badge>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
+            </Container>
+        </main>
     )
 }

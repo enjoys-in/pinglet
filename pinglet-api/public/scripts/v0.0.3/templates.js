@@ -15,8 +15,11 @@
  */
 export async function loadAllTemplates(endpoint, projectId, pingletId, checksum, version, templatesIds) {
 	try {
+		const ids = Array.isArray(templatesIds) ? templatesIds.join(",") : String(templatesIds || "").trim();
+		if (!ids || ids === "undefined" || ids === "null") return {};
+		const qs = new URLSearchParams({ projectId: String(projectId || ""), templatesIds: ids });
 		const response = await fetch(
-			`${endpoint}/load/templates?projectId=${projectId}&templatesIds=${templatesIds}`,
+			`${endpoint}/load/templates?${qs.toString()}`,
 			{
 				headers: {
 					"X-Project-ID": projectId,

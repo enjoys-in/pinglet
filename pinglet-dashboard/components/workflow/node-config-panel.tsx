@@ -214,7 +214,7 @@ export default function NodeConfigPanel({ node, updateNodeData, onClose }: NodeC
     <div className="h-full flex flex-col">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-lg font-semibold">Configure {node.data.label}</h2>
-        <Button variant="ghost" size="icon" onClick={onClose}>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close configuration panel">
           <X className="h-4 w-4" />
         </Button>
       </div>
@@ -244,7 +244,7 @@ export default function NodeConfigPanel({ node, updateNodeData, onClose }: NodeC
           <Label htmlFor="required">Required Node</Label>
         </div>
 
-        <div className="border-t border-gray-200 my-4"></div>
+        <div className="my-4 border-t"></div>
 
         {renderInputFields()}
       </div>

@@ -2,6 +2,7 @@ import { __CONFIG__ } from "@/app/config";
 import { SessionHandler } from "@/app/common/Session";
 import { HttpException } from "@enjoys/exception";
 import { type Request, type Response, Router } from "express";
+import os from "node:os";
 import fileUpload from "express-fileupload";
 import { JwtAuth } from "../middlewares/auth.Middleware";
 import ApiRoutes from "./api";
@@ -22,7 +23,16 @@ const protectedMiddlewares = [
 	...(isProduction ? [AppMiddlewares.isApiProtected()] : []),
 	JwtAuth.validateUser,
 	SessionHandler.forRoot(),
-	fileUpload({ tempFileDir: "./" }),
+	// Bounded uploads: previously any size was buffered in memory on every protected route.
+	fileUpload({
+		useTempFiles: true,
+		tempFileDir: os.tmpdir(),
+		limits: { fileSize: 10 * 1024 * 1024, files: 10 },
+		abortOnLimit: true,
+		limitHandler: (_req: Request, res: Response) => {
+			res.status(413).json({ message: "File too large (max 10 MB)", result: null, success: false }).end();
+		},
+	}),
 ];
 
 router.use(

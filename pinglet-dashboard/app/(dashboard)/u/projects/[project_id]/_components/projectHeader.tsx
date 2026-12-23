@@ -1,51 +1,65 @@
 import { ProjectDetailsResponse } from '@/lib/interfaces/project.interface'
 import { formatDate } from '@/lib/utils'
-import { Copy, Database, Layers } from 'lucide-react'
+import { ArrowLeft, BookOpen, Layers, Pencil } from 'lucide-react'
+import Link from 'next/link'
 import React from 'react'
+import { Button } from '@/components/ui/button'
+import { StatusBadge } from '@/components/dashboard/status-badge'
+import { CopyButton } from '@/components/dashboard/copy-field'
 
-const ProjectHeader = ({ project, copyToClipboard, StatusBadge }: { StatusBadge: React.FC<{ isActive: boolean }>, project: ProjectDetailsResponse, copyToClipboard: any }) => {
+const ProjectHeader = ({ project, copyToClipboard }: { project: ProjectDetailsResponse, copyToClipboard: (text: string, type: string) => void }) => {
     return (
-        <div className="relative overflow-hidden rounded-2xl border border-border/50">
-            <div className="absolute inset-0 gradient-primary opacity-90" />
-            <div className="absolute inset-0 bg-black/10" />
-            <div className="relative px-6 py-10 sm:px-8">
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-                    <div>
-                        <div className="flex items-center gap-4 mb-3">
-                            <div className="w-14 h-14 bg-white/15 backdrop-blur-sm rounded-2xl flex items-center justify-center border border-white/20">
-                                <Layers className="w-7 h-7 text-white" />
-                            </div>
-                            <div>
-                                <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">
-                                    {project.name}
-                                </h1>
-                                <div className="flex items-center gap-3 mt-2 flex-wrap">
-                                    <StatusBadge isActive={project.is_active} />
-                                    <div className="flex items-center text-white/80 bg-white/10 backdrop-blur-sm px-3 py-1.5 rounded-full border border-white/20 text-sm">
-                                        <Database className="w-3.5 h-3.5 mr-2" />
-                                        <span className="font-mono text-xs">{project.unique_id}</span>
-                                        <button
-                                            onClick={() => copyToClipboard(project.unique_id.toString(), 'project')}
-                                            className="ml-2 hover:text-white transition-colors"
-                                        >
-                                            <Copy className="w-3 h-3" />
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
+        <div className="flex flex-col gap-4">
+            <div>
+                <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
+                    <Link href="/u/projects">
+                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        Projects
+                    </Link>
+                </Button>
+            </div>
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="flex min-w-0 items-start gap-4">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border bg-primary-soft text-primary">
+                        <Layers className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0 space-y-1.5">
+                        <div className="eyebrow">Project</div>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <h1 className="truncate font-display text-2xl font-semibold tracking-tight md:text-[28px]">
+                                {project.name}
+                            </h1>
+                            <StatusBadge status={project.is_active ? 'active' : 'inactive'} />
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                            <span className="inline-flex items-center gap-1">
+                                <code className="font-mono">{project.unique_id}</code>
+                                <CopyButton
+                                    value={project.unique_id.toString()}
+                                    label="Copy project ID"
+                                    className="h-6 w-6"
+                                    onCopied={() => copyToClipboard(project.unique_id.toString(), 'project')}
+                                />
+                            </span>
+                            <span className="numeric">Created {formatDate(project.created_at)}</span>
+                            <span className="numeric">Updated {formatDate(project.updated_at)}</span>
                         </div>
                     </div>
+                </div>
 
-                    <div className="flex gap-4">
-                        <div className="bg-white/10 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/15 text-center">
-                            <div className="text-white/60 text-xs mb-0.5">Created</div>
-                            <div className="text-white font-medium text-sm">{formatDate(project.created_at)}</div>
-                        </div>
-                        <div className="bg-white/10 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/15 text-center">
-                            <div className="text-white/60 text-xs mb-0.5">Updated</div>
-                            <div className="text-white font-medium text-sm">{formatDate(project.updated_at)}</div>
-                        </div>
-                    </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Button asChild variant="outline">
+                        <Link href="/docs" target="_blank">
+                            <BookOpen className="mr-2 h-4 w-4" />
+                            SDK docs
+                        </Link>
+                    </Button>
+                    <Button asChild>
+                        <Link href={`/u/projects/${project.id}/update`}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Edit project
+                        </Link>
+                    </Button>
                 </div>
             </div>
         </div>

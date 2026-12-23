@@ -1,9 +1,12 @@
 import { __CONFIG__ } from "@/app/config";
 import { Logging } from "@/logs";
-import type { NotificationEvent } from "@/utils/services/kafka";
-import { Cache } from "@/utils/services/redis/cacheService";
-import { REDIS_KEYS_NAME } from "@/utils/services/redis/name";
+import { handleAnalyticsEvent } from "../analytics-event.handler";
 import { Kafka, logLevel } from "kafkajs";
+/**
+ * Original Kafka-only consumer, kept for reference and direct use.
+ * The consumer process now uses AnalyticsStreamConsumer (transport-agnostic);
+ * both share handleAnalyticsEvent().
+ */
 export class KafkaAnalyticsConsumer {
 	private kafka = new Kafka({
 		clientId: "analytics-consumer",
@@ -42,27 +45,7 @@ export class KafkaAnalyticsConsumer {
 							return;
 						}
 
-						const data = JSON.parse(raw) as NotificationEvent;
-						const { projectId, event } = data;
-
-						if (!projectId || !event) {
-							Logging.dev(`[KafkaConsumer] skipped — missing projectId=${projectId} event=${event}`, "error");
-							return;
-						}
-
-						Logging.dev(`[KafkaConsumer] ${event} project=${projectId}`);
-
-						const counterKey = REDIS_KEYS_NAME.ANALYTICS_DELTA.replace(
-							"projectId",
-							projectId,
-						);
-						const bufferKey = REDIS_KEYS_NAME.ANALYTICS_BUFFER.replace(
-							"projectId",
-							projectId,
-						);
-
-						await Cache.cache.hIncrBy(counterKey, event, 1);
-						await Cache.cache.rPush(bufferKey, raw);
+						await handleAnalyticsEvent(raw, "KafkaConsumer");
 					} catch (err: any) {
 						Logging.dev(`[KafkaConsumer] eachMessage error: ${err?.message || err}`, "error");
 					}

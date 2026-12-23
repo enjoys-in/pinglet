@@ -28,6 +28,7 @@ const ALL_ALLOWED_HEADERS = [
 	"x-configured-domain",
 	"x-pinglet-checksum",
 	"x-pinglet-id",
+	"x-pinglet-secret",
 	"x-pinglet-signature",
 	"x-pinglet-version",
 	"x-project-id",

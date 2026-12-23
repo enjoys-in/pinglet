@@ -9,9 +9,10 @@ import * as z from "zod"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft } from "lucide-react"
+import { Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, Loader2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { API } from "@/lib/api/handler"
+import { AuthHeading, AuthIcon, AuthNote } from "../../auth/_components/auth-shell"
 
 const resetPasswordSchema = z.object({
     password: z.string().min(8, "Password must be at least 8 characters"),
@@ -88,89 +89,87 @@ export function ResetPasswordPage() {
 
     if (tokenError) {
         return (
-            <div className="rounded-2xl border border-border/50 bg-card p-8 text-center">
-                <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-destructive/10">
-                    <AlertCircle className="size-7 text-destructive" />
-                </div>
-                <h1 className="text-2xl font-bold tracking-tight">Invalid Reset Link</h1>
-                <p className="mt-2 text-sm text-muted-foreground">{tokenError}</p>
+            <div role="alert">
+                <AuthHeading
+                    icon={
+                        <AuthIcon tone="destructive">
+                            <AlertCircle />
+                        </AuthIcon>
+                    }
+                    title="Invalid reset link"
+                    subtitle={tokenError}
+                />
 
-                <div className="mt-6 rounded-xl bg-muted/50 p-4">
-                    <p className="text-sm text-muted-foreground">
-                        The password reset link may have expired or is invalid. Please request a new one.
-                    </p>
-                </div>
+                <AuthNote>The password reset link may have expired or is invalid. Please request a new one.</AuthNote>
 
-                <div className="mt-6 space-y-3">
-                    <Link href="/forgot-password" className="block">
-                        <Button className="w-full rounded-xl font-medium shadow-sm shadow-primary/20">
-                            Request New Reset Link
-                        </Button>
-                    </Link>
-                    <Link href="/auth/login" className="inline-flex items-center text-sm text-primary hover:underline">
-                        <ArrowLeft className="mr-1.5 size-3.5" />
-                        Back to login
-                    </Link>
-                </div>
+                <Button asChild className="mt-6 h-10 w-full rounded-lg font-medium">
+                    <Link href="/forgot-password">Request new reset link</Link>
+                </Button>
+                <BackToLogin />
             </div>
         )
     }
 
     if (isSuccess) {
         return (
-            <div className="rounded-2xl border border-border/50 bg-card p-8 text-center">
-                <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-green-500/10">
-                    <CheckCircle2 className="size-7 text-green-500" />
-                </div>
-                <h1 className="text-2xl font-bold tracking-tight">Password Reset Successful</h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                    Your password has been reset successfully
-                </p>
+            <div role="status">
+                <AuthHeading
+                    icon={
+                        <AuthIcon tone="success">
+                            <CheckCircle2 />
+                        </AuthIcon>
+                    }
+                    title="Password reset successful"
+                    subtitle="Your password has been reset successfully."
+                />
 
-                <div className="mt-6 rounded-xl bg-muted/50 p-4">
-                    <p className="text-sm text-muted-foreground">Redirecting you to login page...</p>
-                </div>
+                <AuthNote className="flex items-center gap-2">
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    Redirecting you to login page...
+                </AuthNote>
 
-                <Link href="/auth/login" className="mt-4 block">
-                    <Button className="w-full rounded-xl font-medium shadow-sm shadow-primary/20">
-                        Go to Login
-                    </Button>
-                </Link>
+                <Button asChild className="mt-6 h-10 w-full rounded-lg font-medium">
+                    <Link href="/auth/login">Go to login</Link>
+                </Button>
             </div>
         )
     }
 
     return (
-        <div className="rounded-2xl border border-border/50 bg-card p-8">
-            <div className="mb-8 text-center">
-                <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary/10">
-                    <Lock className="size-5 text-primary" />
-                </div>
-                <h1 className="text-2xl font-bold tracking-tight">Reset your password</h1>
-                <p className="mt-1.5 text-sm text-muted-foreground">Enter your new password below</p>
-            </div>
+        <div>
+            <AuthHeading
+                icon={
+                    <AuthIcon>
+                        <Lock />
+                    </AuthIcon>
+                }
+                title="Reset your password"
+                subtitle="Enter your new password below."
+            />
 
             <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
                     <FormField
                         control={form.control}
                         name="password"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel className="text-sm font-medium">New Password</FormLabel>
+                                <FormLabel className="text-sm font-medium">New password</FormLabel>
                                 <FormControl>
                                     <div className="relative">
-                                        <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                        <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                                         <Input
                                             type={showPassword ? "text" : "password"}
+                                            autoComplete="new-password"
                                             placeholder="Enter new password"
-                                            className="rounded-xl pl-10 pr-10"
+                                            className="h-10 rounded-lg pl-10 pr-10"
                                             {...field}
                                             disabled={isLoading}
                                         />
                                         <button
                                             type="button"
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                                            aria-label={showPassword ? "Hide password" : "Show password"}
+                                            className="absolute right-1.5 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                             onClick={() => setShowPassword(!showPassword)}
                                         >
                                             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -187,20 +186,22 @@ export function ResetPasswordPage() {
                         name="confirmPassword"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel className="text-sm font-medium">Confirm Password</FormLabel>
+                                <FormLabel className="text-sm font-medium">Confirm password</FormLabel>
                                 <FormControl>
                                     <div className="relative">
-                                        <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                        <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                                         <Input
                                             type={showConfirmPassword ? "text" : "password"}
+                                            autoComplete="new-password"
                                             placeholder="Confirm new password"
-                                            className="rounded-xl pl-10 pr-10"
+                                            className="h-10 rounded-lg pl-10 pr-10"
                                             {...field}
                                             disabled={isLoading}
                                         />
                                         <button
                                             type="button"
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                                            aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                                            className="absolute right-1.5 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                                         >
                                             {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -212,28 +213,28 @@ export function ResetPasswordPage() {
                         )}
                     />
 
-                    <div className="rounded-xl bg-muted/50 p-3">
-                        <p className="text-xs text-muted-foreground">
-                            Password must be at least 8 characters long
-                        </p>
-                    </div>
+                    <p className="text-xs text-muted-foreground">Password must be at least 8 characters long.</p>
 
-                    <Button
-                        type="submit"
-                        className="w-full rounded-xl font-medium shadow-sm shadow-primary/20"
-                        disabled={isLoading}
-                    >
-                        {isLoading ? "Resetting password..." : "Reset Password"}
+                    <Button type="submit" className="h-10 w-full rounded-lg font-medium" disabled={isLoading}>
+                        {isLoading && <Loader2 className="animate-spin" />}
+                        {isLoading ? "Resetting password..." : "Reset password"}
                     </Button>
                 </form>
             </Form>
 
-            <div className="mt-6 text-center">
-                <Link href="/auth/login" className="inline-flex items-center text-sm text-primary hover:underline">
-                    <ArrowLeft className="mr-1.5 size-3.5" />
-                    Back to login
-                </Link>
-            </div>
+            <BackToLogin />
         </div>
+    )
+}
+
+function BackToLogin() {
+    return (
+        <Link
+            href="/auth/login"
+            className="mt-8 inline-flex items-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+            <ArrowLeft className="mr-1.5 size-3.5" aria-hidden="true" />
+            Back to login
+        </Link>
     )
 }

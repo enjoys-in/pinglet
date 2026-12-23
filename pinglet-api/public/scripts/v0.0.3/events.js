@@ -1,23 +1,34 @@
 /**
  * Pinglet SDK v0.0.3 — Event Tracking System
- * Manages notification lifecycle events (clicked/closed/dropped).
- * Bridge between service worker, main thread, and backend API.
+ * Manages notification lifecycle events for in-page notifications
+ * (clicked / dismissed / closed) and bridges service-worker broadcasts.
+ *
+ * Semantics (server: src/utils/services/kafka/topics.ts):
+ *   clicked   — user clicked the notification / a button
+ *   dismissed — user closed it (X button / swipe)
+ *   closed    — closed automatically (timeout / replaced by same tag)
+ *   dropped   — server-side only; never reported from the browser
+ *
+ * Browser-push events are reported by the service worker itself; its
+ * broadcasts carry `tracked: true` and are NOT re-sent from here.
  */
 
 /** @typedef {import('./types/index.js').NotificationEventPayload} NotificationEventPayload */
+
+import { getScriptConfig } from "./utils.js";
+
+/** Lifecycle events the browser is allowed to report. */
+const TRACKED_EVENTS = ["clicked", "dismissed", "closed"];
 
 // ─── Event handler registry ───
 window.notificationEventHandlers = window.notificationEventHandlers || {};
 
 /**
- * Dynamically resolve the API endpoint from the script tag.
+ * Resolve the API endpoint from the SDK script config.
  * @returns {string}
  */
 function _getEndpoint() {
-	const script = Array.from(document.scripts).find(
-		(s) => s.src.includes("pinglet-sse") && s.dataset.endpoint,
-	);
-	return script?.dataset.endpoint || "";
+	return getScriptConfig().endpoint || "";
 }
 
 // ─── Service Worker Bridge ───
@@ -36,7 +47,7 @@ if ("serviceWorker" in navigator) {
 /**
  * Trigger a custom notification event on the main thread.
  * Dispatches a DOM CustomEvent that other modules can listen to.
- * @param {string} eventName - Event name (e.g., "clicked", "closed", "dropped")
+ * @param {string} eventName - Event name (e.g., "clicked", "dismissed", "closed")
  * @param {NotificationEventPayload} payload - Event payload
  */
 function triggerNotificationEvent(eventName, payload) {
@@ -58,20 +69,23 @@ function onNotificationEvent(eventName, handler) {
 
 /**
  * Send a tracking event to the backend.
- * @param {"clicked"|"dropped"|"closed"} event - Event type
+ * @param {"clicked"|"dismissed"|"closed"} event - Event type
  * @param {NotificationEventPayload} data - Event data
  */
 async function sendEvent(event, data) {
 	if (!data || !("project_id" in data)) return;
+	// Already reported by the service worker — UI broadcast only.
+	if (data.tracked) return;
 	const endpoint = _getEndpoint();
 	if (!endpoint) return;
 
 	try {
-		await fetch(`${endpoint}/log/track`, {
+		await fetch(`${endpoint}/log/event`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ ...data, event }),
 			credentials: "omit",
+			keepalive: true, // survive navigation after a click
 		});
 	} catch (err) {
 		console.warn("[Pinglet] Event tracking failed:", err);
@@ -80,9 +94,9 @@ async function sendEvent(event, data) {
 
 // ─── Register Default Handlers ───
 
-onNotificationEvent("clicked", (payload) => sendEvent("clicked", payload));
-onNotificationEvent("dropped", (payload) => sendEvent("dropped", payload));
-onNotificationEvent("closed", (payload) => sendEvent("closed", payload));
+for (const name of TRACKED_EVENTS) {
+	onNotificationEvent(name, (payload) => sendEvent(name, payload));
+}
 
 // ─── Expose to window ───
 
@@ -104,7 +118,7 @@ export function fireCustomEvent(eventName, detail) {
 /**
  * Fire a Pinglet tracking event from a notification card element.
  * Reads data-notification-id and data-notification-type from the element.
- * @param {"clicked"|"closed"|"dropped"} type - Event type
+ * @param {"clicked"|"dismissed"|"closed"} type - Event type
  * @param {HTMLElement} card - Notification card element
  * @param {string} [reason="user-dismiss"] - Reason string
  */
@@ -113,7 +127,9 @@ export function fireTrackingEvent(type, card, reason) {
 	const notificationId = card.getAttribute("data-notification-id");
 	if (!notificationId) return;
 	const notificationType = card.getAttribute("data-notification-type") || "0";
-	const [projectId, timestamp] = notificationId.split("-");
+	const sep = notificationId.lastIndexOf("-");
+	const projectId = sep > 0 ? notificationId.slice(0, sep) : notificationId;
+	const timestamp = sep > 0 ? notificationId.slice(sep + 1) : String(Date.now());
 	window.sendNotificationEvent(type, {
 		project_id: projectId,
 		notification_id: notificationId,

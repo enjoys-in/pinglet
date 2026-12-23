@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
-import { BookOpen, ArrowRight, Code2, Zap, Layers } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import Link from "next/link"
+import { ArrowRight, BookOpen, Code2, Layers, Zap } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { createPageMetadata } from "@/lib/seo"
+import { PageHero } from "@/components/marketing/page-hero"
+import { Container, Section } from "@/components/marketing/layout-primitives"
 
 export const metadata: Metadata = createPageMetadata({
   title: "Guides & Tutorials",
@@ -45,45 +47,43 @@ const guides = [
 
 export default function GuidesPage() {
   return (
-    <div className="min-h-screen">
-      <div className="border-b border-border/40 bg-gradient-to-b from-primary/5 to-transparent">
-        <div className="mx-auto max-w-6xl px-6 py-16 md:py-20 text-center">
-          <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-3">Guides</h1>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Step-by-step tutorials to help you make the most of Pinglet.
-          </p>
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-4xl px-6 py-16">
-        <div className="space-y-4">
-          {guides.map((guide) => (
-            <Link key={guide.title} href={guide.href} className="block group">
-              <div className="rounded-xl border border-border/50 bg-card/80 p-6 flex items-start gap-4 hover:shadow-md transition-all hover:border-primary/30">
-                <div className="p-2 rounded-lg bg-primary/10 shrink-0">
-                  <guide.icon className="w-5 h-5 text-primary" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <h3 className="text-base font-semibold text-foreground group-hover:text-primary transition-colors">{guide.title}</h3>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full font-medium bg-muted text-muted-foreground">{guide.tag}</span>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{guide.description}</p>
-                </div>
-                <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors shrink-0 mt-1" />
-              </div>
+    <main id="main" className="flex-1">
+      <PageHero
+        eyebrow="Guides"
+        title="Learn Pinglet step by step"
+        description="Step-by-step tutorials to help you make the most of Pinglet."
+        actions={
+          <Button asChild variant="outline" className="rounded-lg">
+            <Link href="/docs">
+              <BookOpen />
+              Full documentation
             </Link>
-          ))}
-        </div>
+          </Button>
+        }
+      />
 
-        <div className="mt-12 text-center">
-          <Link href="/docs">
-            <Button variant="outline" className="rounded-full gap-2">
-              <BookOpen className="w-3.5 h-3.5" /> Full Documentation
-            </Button>
-          </Link>
-        </div>
-      </div>
-    </div>
+      <Section aria-label="Guides">
+        <Container>
+          <ul className="grid gap-4 md:grid-cols-2">
+            {guides.map((guide, i) => (
+              <li key={guide.title}>
+                <Link href={guide.href} className="panel-interactive group flex h-full gap-5 p-6">
+                  <span className="numeric font-mono text-sm text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="flex-1">
+                    <span className="flex items-center gap-2.5">
+                      <guide.icon className="size-4 text-primary" aria-hidden="true" />
+                      <span className="rounded-full border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{guide.tag}</span>
+                    </span>
+                    <span className="mt-4 block text-lg font-semibold leading-snug transition-colors group-hover:text-primary">{guide.title}</span>
+                    <span className="mt-2 block text-sm leading-relaxed text-muted-foreground">{guide.description}</span>
+                  </span>
+                  <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Container>
+      </Section>
+    </main>
   )
 }

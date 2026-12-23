@@ -275,13 +275,10 @@ export function createVariant(data, config) {
 			});
 			Object.assign(btnEl.style, i === 0 ? globalStyle.btn1 : globalStyle.btn2);
 
-			if (btn?.onClick) {
-				try {
-					const func = new Function(`return ${btn.onClick}`)();
-					if (typeof func === "function") btnEl.addEventListener("click", func);
-				} catch (e) {
-					console.warn("[Pinglet] Invalid onClick handler:", e);
-				}
+			// Only in-SDK callers may pass a real function. Code strings from the
+			// network are never evaluated (they were an XSS vector via new Function).
+			if (typeof btn?.onClick === "function") {
+				btnEl.addEventListener("click", btn.onClick);
 			} else {
 				btnEl.addEventListener("click", (e) => {
 					e.stopPropagation();

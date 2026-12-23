@@ -1,10 +1,12 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { StatCard } from "@/components/dashboard/stat-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { DataToolbar } from "@/components/dashboard/data-toolbar"
+import { StatusBadge } from "@/components/dashboard/status-badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
@@ -22,12 +24,18 @@ import {
   RefreshCcw,
 } from "lucide-react"
 import Link from "next/link"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { db } from "@/lib/db"
 import { API } from "@/lib/api/handler"
 import { AllProjectsResponse } from "@/lib/interfaces/project.interface"
 import { __config } from "@/constants/config"
-import axios, { isCancel } from "axios"
+import { isCancel } from "axios"
 import { useLoadingStore } from "@/store/loading.store"
 import { signal } from "@/lib/requestController"
 import {
@@ -43,18 +51,9 @@ import {
 import { useToast } from "@/hooks/use-toast"
 
 
-const getStatusBadge = (status: string) => {
-  switch (status) {
-    case "active":
-      return <Badge className="bg-green-100 text-green-800 hover:bg-green-100">Active</Badge>
-    case "paused":
-      return <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-100">Paused</Badge>
-    case "draft":
-      return <Badge className="bg-gray-100 text-gray-800 hover:bg-gray-100">Draft</Badge>
-    default:
-      return <Badge variant="secondary">{status}</Badge>
-  }
-}
+/** Click-through rate as a percentage string; "0.0%" when nothing was sent. */
+const clickRate = (clicked: number, sent: number) =>
+  `${sent > 0 ? ((clicked / sent) * 100).toFixed(1) : "0.0"}%`
 
 export default function ProjectsPage() {
   const [searchQuery, setSearchQuery] = useState("")
@@ -90,9 +89,14 @@ export default function ProjectsPage() {
     } catch (error) { }
   }
   const fetchAllProjects = async () => {
-    const cached = await db.getAllItems("projects")
+    // Only trust full rows; older builds cached partial {id} stubs.
+    const cached = (await db.getAllItems("projects")).filter(
+      (p: any) => typeof p?.name === "string",
+    ) as AllProjectsResponse[]
     if (cached.length > 0) {
-      setProjects(cached as AllProjectsResponse[])
+      setProjects(cached)
+      // Stale-while-revalidate: show cache instantly, then refresh counts.
+      refreshProjects()
       return
     }
     refreshProjects()
@@ -142,8 +146,24 @@ export default function ProjectsPage() {
     fetchAllProjects()
     fetchTemplateCategories()
   }, [])
-  const handleSendBrowserNotification = async (projectId: string) => {
-    const res = await axios.post(URL + '/api/v1/notifications/send',  {
+  // Test sends go through the JWT-protected POST /api/v1/project/:id/send
+  // (the public /notifications/send endpoint now requires the project's secret key).
+  const reportSendResult = async (send: () => Promise<{ data: { success: boolean; message: string } }>) => {
+    try {
+      const { data } = await send()
+      if (!data?.success) throw new Error(data?.message || "Failed to send notification")
+      toast({ title: "Test notification sent", description: data.message || "Check your subscribed browser." })
+    } catch (error: any) {
+      toast({
+        title: "Failed to send notification",
+        description: error?.response?.data?.message || error?.message || "Please try again.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleSendBrowserNotification = (projectId: string) =>
+    reportSendResult(() => API.sendProjectNotification({
         "projectId": projectId,
         "variant": "default",
         "type": "-1",
@@ -194,11 +214,10 @@ export default function ProjectsPage() {
             }
           ]
         }
-      })
-  }
+      }))
 
-  const handleSendCustomNotification = async (projectId: string) => {
-    const res = await axios.post(URL + '/api/v1/notifications/send', {
+  const handleSendCustomNotification = (projectId: string) =>
+    reportSendResult(() => API.sendProjectNotification({
       "projectId": projectId,
       "variant": "default",
       "type": "0",
@@ -226,210 +245,224 @@ export default function ProjectsPage() {
       "overrides": {
         "auto_dismiss": false
       }
-    })
-  }
+    }))
+  const totalSent = projects.reduce((sum, p) => sum + (Number(p?.sent_notifications) || 0), 0)
+  const totalClicked = projects.reduce((sum, p) => sum + (Number(p?.total_clicked) || 0), 0)
+  const totalSubscribers = projects.reduce((sum, p) => sum + (Number(p?.subscriptions) || 0), 0)
+  const activeCount = projects.filter((p) => p.is_active).length
+  const isFiltered = searchQuery.trim() !== "" || categoryFilter !== "all"
+
   return (
-    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl md:text-3xl font-bold tracking-tight">Projects</h2>
-          <p className="text-muted-foreground">Manage your notification projects and campaigns</p>
-        </div>
-        <div className="flex items-center space-x-2">
-          <Button asChild>
-            <Link href="/u/projects/create">
-              <Plus className="mr-2 h-4 w-4" />
-              New Project
-            </Link>
-          </Button>
-          <Button variant="outline" size="icon" className="cursor-pointer" onClick={refreshProjects} disabled={isLoading}>
-            <RefreshCcw className="h-4 w-4" />
-          </Button>
-        </div>
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <PageHeader
+        eyebrow="Workspace"
+        title="Projects"
+        description="Each project connects a website to Pinglet and groups its subscribers, notifications and analytics."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="icon"
+              className="cursor-pointer"
+              onClick={refreshProjects}
+              disabled={isLoading}
+              aria-label="Refresh projects"
+              title="Refresh projects"
+            >
+              <RefreshCcw className="h-4 w-4" />
+            </Button>
+            <Button asChild>
+              <Link href="/u/projects/create">
+                <Plus className="mr-2 h-4 w-4" />
+                New project
+              </Link>
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total projects" value={projects.length} icon={FolderOpen} hint={`${activeCount} active`} />
+        <StatCard
+          label="Notifications sent"
+          value={totalSent.toLocaleString()}
+          icon={Bell}
+          tone="info"
+          hint="Across all projects"
+        />
+        <StatCard
+          label="Subscribers"
+          value={totalSubscribers.toLocaleString()}
+          icon={Users}
+          tone="success"
+          hint="Unique subscribers"
+        />
+        <StatCard
+          label="Avg. click rate"
+          value={clickRate(totalClicked, totalSent)}
+          icon={BarChart3}
+          tone="warning"
+          hint="Clicks / notifications sent"
+        />
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Projects</CardTitle>
-            <FolderOpen className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{projects.length}</div>
-            <p className="text-xs text-muted-foreground">
-              {projects.filter((p) => p.is_active).length} active
-            </p>
-          </CardContent>
-        </Card>
+      <div className="panel overflow-hidden">
+        <DataToolbar
+          search={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search by name or domain…"
+          count={filteredProjects.length}
+          countLabel={filteredProjects.length === 1 ? "project" : "projects"}
+          filters={
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger className="h-8 w-full sm:w-[170px]" aria-label="Filter by category">
+                <Filter className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+                <SelectValue placeholder="Category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {templateCategories.map((category) => (
+                  <SelectItem key={category.slug} value={category.slug}>
+                    {category.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Notifications</CardTitle>
-            <Bell className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{projects.reduce((sum, p) => sum + (p?.sent_notications || 0), 0)}</div>
-            <p className="text-xs text-muted-foreground">Across all projects</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Subscribers</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {projects.reduce((sum, p) => sum + (+(p?.subscriptions) || 0), 0)}
-            </div>
-            <p className="text-xs text-muted-foreground">Unique subscribers</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg Click Rate</CardTitle>
-            <BarChart3 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {(projects.reduce((sum, p) => sum + (p?.total_clicked || 0), 0) / projects.length).toFixed(1)}%
-            </div>
-            <p className="text-xs text-muted-foreground">Across all projects</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Projects Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Projects</CardTitle>
-          <CardDescription>View and manage all your notification projects</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search projects..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full sm:w-[300px] pl-8"
-                />
-              </div>
-
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                <SelectTrigger className="w-full sm:w-[150px]">
-                  <Filter className="mr-2 h-4 w-4" />
-                  <SelectValue placeholder="Category" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Categories</SelectItem>
-                  {templateCategories.map((category) => (
-                    <SelectItem key={category.slug} value={category.slug}>
-                      {category.name}
-                    </SelectItem>
-                  ))
-                  }
-                </SelectContent>
-              </Select>
-
-            </div>
-          </div>
-
+        {filteredProjects.length === 0 ? (
+          isFiltered ? (
+            <EmptyState
+              compact
+              icon={Search}
+              title="No matching projects"
+              description="Try a different search term or category."
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("")
+                    setCategoryFilter("all")
+                  }}
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              compact
+              icon={FolderOpen}
+              title="No projects yet"
+              description="Create a project to get an SDK snippet for your website and start collecting subscribers."
+              action={
+                <Button asChild size="sm">
+                  <Link href="/u/projects/create">
+                    <Plus className="mr-2 h-4 w-4" />
+                    New project
+                  </Link>
+                </Button>
+              }
+            />
+          )
+        ) : (
           <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Project</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Website</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Notifications</TableHead>
-                <TableHead>Subscribers</TableHead>
-                <TableHead>Click Rate</TableHead>
-                <TableHead>Created on</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredProjects.map((project) => (
-                <TableRow key={project.id}>
-                  <TableCell>
-                    <Link href={`/u/projects/${project.id}`} className="space-y-1">
-                      <div className="font-medium">{project.name}</div>
-                      <div className="text-sm text-muted-foreground">{project.unique_id}</div>
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span>{project?.category_name}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{project?.website_domain}</TableCell>
-                  <TableCell>{getStatusBadge(project.is_active ? "active" : "paused")}</TableCell>
-                  <TableCell>
-                    <span className="font-medium">{project?.sent_notications || 0}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-medium">{project?.subscriptions?.toLocaleString() || 0}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-medium">{project?.total_clicked || 0}%</span>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {new Date(project.created_at).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <Link href={`/u/projects/${project.id}`}>
-                          <DropdownMenuItem>
-                            <Eye className="mr-2 h-4 w-4" />
-                            View Project
-                          </DropdownMenuItem>
-                        </Link>
-                        <Link href={`/u/projects/${project.id}/update`}>
-                          <DropdownMenuItem>
-                            <Edit className="mr-2 h-4 w-4" />
-                            Edit Project
-                          </DropdownMenuItem></Link>
-
-                        <DropdownMenuItem onClick={() => handleSendCustomNotification(project.unique_id)}>
-                          <Bell className="mr-2 h-4 w-4" />
-                          Send Custom Notification
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => handleSendBrowserNotification(project.unique_id)}>
-
-                          <Bell className="mr-2 h-4 w-4" />
-                          Send Browser Notification
-                        </DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive" onClick={() => setDeleteProjectId(project.id)}>
-                          <Trash2 className="mr-2 h-4 w-4" />
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Project</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>Website</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Sent</TableHead>
+                  <TableHead className="text-right">Subscribers</TableHead>
+                  <TableHead className="text-right">Click rate</TableHead>
+                  <TableHead>Created</TableHead>
+                  <TableHead className="w-12">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {filteredProjects.map((project) => (
+                  <TableRow key={project.id}>
+                    <TableCell>
+                      <Link href={`/u/projects/${project.id}`} className="group block min-w-0 space-y-0.5">
+                        <div className="font-medium group-hover:text-primary">{project.name}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{project.unique_id}</div>
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-sm">{project?.category_name || <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{project?.website_domain}</TableCell>
+                    <TableCell>
+                      <StatusBadge status={project.is_active ? "active" : "paused"} />
+                    </TableCell>
+                    <TableCell className="numeric text-right font-medium">
+                      {(Number(project?.sent_notifications) || 0).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="numeric text-right font-medium">
+                      {(Number(project?.subscriptions) || 0).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="numeric text-right font-medium">
+                      {clickRate(Number(project?.total_clicked) || 0, Number(project?.sent_notifications) || 0)}
+                    </TableCell>
+                    <TableCell className="numeric whitespace-nowrap text-sm text-muted-foreground">
+                      {new Date(project.created_at).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for ${project.name}`}>
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <DropdownMenuItem asChild>
+                            <Link href={`/u/projects/${project.id}`}>
+                              <Eye className="mr-2 h-4 w-4" />
+                              View project
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem asChild>
+                            <Link href={`/u/projects/${project.id}/update`}>
+                              <Edit className="mr-2 h-4 w-4" />
+                              Edit project
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => handleSendCustomNotification(project.unique_id)}>
+                            <Bell className="mr-2 h-4 w-4" />
+                            Send custom notification
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleSendBrowserNotification(project.unique_id)}>
+                            <Bell className="mr-2 h-4 w-4" />
+                            Send browser notification
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-destructive focus:text-destructive"
+                            onClick={() => setDeleteProjectId(project.id)}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </div>
 
       <AlertDialog open={deleteProjectId !== null}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Project</AlertDialogTitle>
+            <AlertDialogTitle>Delete project?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone. This will permanently delete the project and all associated data.
             </AlertDialogDescription>
@@ -441,11 +474,11 @@ export default function ProjectsPage() {
             }}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => deleteProjectId && handleDeleteProject(deleteProjectId)}
-              className="bg-red-600 hover:bg-red-700 cursor-pointer"
+              className={buttonVariants({ variant: "destructive" })}
               autoFocus
               disabled={deleteProjectId === null || isLoading}
             >
-              Delete
+              Delete project
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

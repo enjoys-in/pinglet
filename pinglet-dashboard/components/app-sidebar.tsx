@@ -1,24 +1,9 @@
 "use client"
 
 import type * as React from "react"
-import {
-  BarChart3,
-  Bell,
-  LayoutDashboard,
-  FolderOpen,
-  Webhook,
-  GitBranch,
-  Settings,
-  Heart,
-  Globe2,
-  WalletCards,
-  HeartHandshake,
-  Sparkles,
-  Activity,
-  Video,
-  Inbox,
-  UserMinus,
-} from "lucide-react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { Bell, BookOpen, Plus } from "lucide-react"
 
 import {
   Sidebar,
@@ -33,155 +18,65 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import Link from "next/link"
-import { usePathname } from "next/navigation"
-import Userbar from "./userbar"
-
-const data = {
-  navMain: [
-    {
-      title: "Overview",
-      items: [
-        {
-          title: "Dashboard",
-          url: "/u/dashboard",
-          icon: LayoutDashboard,
-        },
-        {
-          title: "Analytics",
-          url: "/u/analytics",
-          icon: BarChart3,
-        },
-        {
-          title: "Activity",
-          url: "/u/activity",
-          icon: Activity,
-        },
-        {
-          title: "Sessions",
-          url: "/u/sessions",
-          icon: Video,
-        },
-      ],
-    },
-    {
-      title: "Management",
-      items: [
-        {
-          title: "Websites",
-          url: "/u/websites",
-          icon: Globe2,
-        },
-        {
-          title: "Projects",
-          url: "/u/projects",
-          icon: FolderOpen,
-        },
-        {
-          title: "Widgets",
-          url: "/u/widgets",
-          icon: HeartHandshake,
-        },
-        {
-          title: "Templates",
-          url: "/u/templates",
-          icon: WalletCards,
-        },
-        {
-          title: "Notifications",
-          url: "/u/notifications",
-          icon: Bell,
-        },
-        {
-          title: "Inbox",
-          url: "/u/inbox",
-          icon: Inbox,
-        },
-        {
-          title: "Flows",
-          url: "/u/flows",
-          icon: GitBranch,
-        },
-        {
-          title: "Webhooks",
-          url: "/u/webhooks",
-          icon: Webhook,
-        },
-        {
-          title: "Unsubscribes",
-          url: "/u/unsubscribe-analytics",
-          icon: UserMinus,
-        },
-      ],
-    },
-    {
-      title: "Settings",
-      items: [
-        {
-          title: "Account",
-          url: "/u/settings",
-          icon: Settings,
-        },
-      ],
-    },
-  ],
-}
+import { NAV_GROUPS, isNavActive } from "@/components/layout/nav"
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname()
 
   return (
     <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader>
+      <SidebarHeader className="gap-3 pb-0">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
-              <Link href="/u/dashboard" className="cursor-pointer group/brand">
-                <div className="flex aspect-square size-8 items-center justify-center rounded-lg gradient-primary text-white shadow-md shadow-primary/25 transition-shadow duration-300 group-hover/brand:shadow-lg group-hover/brand:shadow-primary/30">
-                  <Sparkles className="h-4 w-4" />
+            <SidebarMenuButton size="lg" asChild className="hover:bg-transparent">
+              <Link href="/u/dashboard" aria-label="Pinglet dashboard">
+                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                  <Bell className="h-4 w-4" />
                 </div>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-bold bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent">Pinglet</span>
-                  <span className="truncate text-xs text-muted-foreground">Push Notifications</span>
+                <div className="grid flex-1 text-left leading-tight">
+                  <span className="truncate font-display text-[15px] font-semibold tracking-tight">Pinglet</span>
+                  <span className="truncate text-[11px] text-muted-foreground">Notification platform</span>
                 </div>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              tooltip="New notification"
+              className="h-9 justify-center border border-primary/20 bg-primary/10 font-medium text-primary hover:bg-primary/15 hover:text-primary group-data-[collapsible=icon]:justify-center"
+            >
+              <Link href="/u/notifications/create">
+                <Plus className="h-4 w-4" />
+                <span className="group-data-[collapsible=icon]:hidden">New notification</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent>
-        {data.navMain.map((group) => (
-          <SidebarGroup key={group.title}>
-            <SidebarGroupLabel className="text-[10px] uppercase tracking-widest text-muted-foreground/70 font-semibold">{group.title}</SidebarGroupLabel>
+      <SidebarContent className="pt-2">
+        {NAV_GROUPS.map((group) => (
+          <SidebarGroup key={group.title} className="py-1">
+            <SidebarGroupLabel className="eyebrow h-7 text-[10px] text-muted-foreground/80">{group.title}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => {
-                  const isActive = pathname === item.url
+                  const active = isNavActive(pathname, item.url)
                   return (
-                    <SidebarMenuItem
-                      key={item.title}
-                      className={`transition-all duration-200 rounded-md ${
-                        isActive
-                          ? "bg-sidebar-accent shadow-sm"
-                          : "hover:bg-sidebar-accent/50"
-                      }`}
-                    >
-                      <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
-                        <Link href={item.url} className="group/nav-item">
-                          <item.icon className={`transition-colors duration-200 ${
-                            isActive
-                              ? "text-primary"
-                              : "text-muted-foreground group-hover/nav-item:text-primary/70"
-                          }`} />
-                          <span className={`transition-colors duration-200 ${
-                            isActive
-                              ? "text-sidebar-accent-foreground font-medium"
-                              : "group-hover/nav-item:text-foreground"
-                          }`}>{item.title}</span>
-                          {isActive && (
-                            <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+                    <SidebarMenuItem key={item.url}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={active}
+                        tooltip={item.title}
+                        className="relative h-8 text-[13px] text-sidebar-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground"
+                      >
+                        <Link href={item.url} aria-current={active ? "page" : undefined}>
+                          {active && (
+                            <span aria-hidden className="absolute -left-2 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary group-data-[collapsible=icon]:hidden" />
                           )}
+                          <item.icon className={active ? "text-primary" : "text-muted-foreground"} />
+                          <span>{item.title}</span>
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -196,22 +91,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-            >
-              <Userbar />
+            <SidebarMenuButton asChild tooltip="Documentation" className="h-8 text-[13px] text-muted-foreground">
+              <Link href="/docs" target="_blank" rel="noopener noreferrer">
+                <BookOpen />
+                <span>Documentation</span>
+              </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-
-        <div className="px-2 py-1">
-          <div className="flex items-center gap-1 text-[10px] text-muted-foreground/60">
-            <span>Made with</span>
-            <Heart className="h-2.5 w-2.5 fill-red-500 text-red-500" />
-            <span>by Enjoys</span>
-          </div>
-        </div>
+        <p className="px-2 pb-1 text-[10px] text-muted-foreground/70 group-data-[collapsible=icon]:hidden">
+          Pinglet by ENJOYS
+        </p>
       </SidebarFooter>
 
       <SidebarRail />

@@ -1,27 +1,40 @@
-import { z } from 'zod'
+import { getRuntimeConfig } from "@/lib/runtime-config"
 
-const envSchema = z.object({
-    BASE_URL: z.string().url(),
-    GQL_URL: z.string().url(),
-    APP_ENV: z.string().url(),
-    APP_URL: z.string().url(),
-})
-const APP_ENV = process.env.NEXT_PUBLIC_APP_ENV ?? "DEV"
-const config = {
-    ENCRYPTION_KEY: process.env.NEXT_PUBLIC_ENCRYPTION_KEY,
-    APP: {
-        APP_URL: APP_ENV === "DEV" ? "http://localhost:3000" : "https://pinglet.enjoys.in",
-        BASE_URL: APP_ENV === "DEV" ? "http://localhost:8888" : process.env.NEXT_PUBLIC_BASE_URL,
-        API_URL: process.env.NEXT_PUBLIC_APP_URL + "/api/v1",
-        APP_SECRET: process.env.NEXT_PUBLIC_APP_SECRET,
-        APP_ENV: process.env.NEXT_PUBLIC_APP_ENV,
-        API_KEY: process.env.NEXT_PUBLIC_API_KEY,
+/**
+ * App config backed by runtime configuration (see lib/runtime-config.ts).
+ * Getters resolve lazily, so values come from the live environment on the
+ * server and from window.__PINGLET_CONFIG__ in the browser.
+ */
+const rc = () => getRuntimeConfig()
+
+export const __config = Object.freeze({
+  get ENCRYPTION_KEY() {
+    return rc().ENCRYPTION_KEY
+  },
+  APP: Object.freeze({
+    get APP_URL() {
+      return rc().APP_URL
     },
-    NOTIFICATIONS_API_URL: process.env.NEXT_PUBLIC_NOTIFICATIONS_API_URL || `${process.env.NEXT_PUBLIC_APP_URL}/api/v1/notifications`,
-    CDN_URL: process.env.NEXT_PUBLIC_CDN_URL || `${process.env.NEXT_PUBLIC_APP_URL}/public/scripts/v0.0.2/pinglet-sse.js`
-
-}
-const envParsed = envSchema.safeParse(config.APP)
-
-
-export const __config = Object.freeze(config)
+    get BASE_URL() {
+      return rc().BASE_URL
+    },
+    get API_URL() {
+      return `${rc().BASE_URL}/api/v1`
+    },
+    get APP_SECRET() {
+      return rc().APP_SECRET
+    },
+    get APP_ENV() {
+      return rc().APP_ENV
+    },
+    get API_KEY() {
+      return rc().API_KEY
+    },
+  }),
+  get NOTIFICATIONS_API_URL() {
+    return rc().NOTIFICATIONS_API_URL
+  },
+  get CDN_URL() {
+    return rc().CDN_URL
+  },
+})

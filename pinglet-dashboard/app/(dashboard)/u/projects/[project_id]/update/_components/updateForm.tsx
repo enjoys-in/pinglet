@@ -1,18 +1,18 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
+import Link from "next/link";
 import {
+    ArrowLeft,
     Save,
     Loader2,
     CheckCircle,
     AlertCircle,
-    Sparkles,
-    Zap,
-    Settings,
-    Clock,
-    Shield,
-    Mail,
+    RotateCcw,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { Field, FormFooter, FormSection } from "@/components/dashboard/form-section";
 
 import { FileUpload } from "./fileUpload";
 import { ProjectDetailsResponse } from "@/lib/interfaces/project.interface";
@@ -35,6 +35,7 @@ import { API } from "@/lib/api/handler";
 
 import { showToast } from "@/components/brand-toaster/toastContainer";
 import { useRouter } from "next/navigation";
+import { refreshProjectsCache, refreshWebsitesCache } from "../../../../_lib/cache";
 
 export function UpdateProjectForm({
     project,
@@ -85,15 +86,11 @@ export function UpdateProjectForm({
             }
             setTemplateCategories((categories as TemplateCategoryResponse[]) || []);
 
-            let sites = await db.getAllItems("websites");
+            let sites = ((await db.getAllItems("websites")) as AllWebsitesResponse[]).filter((w) => w && typeof w.name === "string");
             if (sites.length === 0) {
-                const { data } = await API.getWebsites();
-                if (data.success) {
-                    sites = data.result;
-                    db.bulkPutItems("websites", data.result as any);
-                }
+                sites = (await refreshWebsitesCache()) ?? [];
             }
-            setWebsites((sites as AllWebsitesResponse[]) || []);
+            setWebsites(sites);
         } catch (error) {
             console.error("Failed to fetch data", error);
         }
@@ -148,11 +145,12 @@ export function UpdateProjectForm({
             if (!response.success) {
                 throw new Error(response.message || "Failed to update project");
             }
-            if (response.result) {
-                db.putItem("projects", response.result as any);
-            }
+            // The update response is only `{ id }` — refresh the cache with full rows instead of
+            // writing a partial row (the projects list reads the cache first).
+            await refreshProjectsCache();
             setSubmitStatus("success");
-            router.push(`/projects`)
+            router.push(`/u/projects/${project.id}`);
+            router.refresh();
 
             showToast({
                 title: "Project Updated",
@@ -170,133 +168,85 @@ export function UpdateProjectForm({
     };
 
     return (
-        <div className="  py-8">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="shadow-2xl rounded-3xl overflow-hidden border ">
-                    {/* Header */}
-                    <div className="relative bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 px-8 py-12 overflow-hidden">
-                        <div className="absolute inset-0 bg-black/10"></div>
-                        <div className="absolute top-0 right-0 w-96 h-96 bg-white/10 rounded-full blur-3xl transform translate-x-32 -translate-y-32"></div>
-                        <div className="absolute bottom-0 left-0 w-64 h-64 bg-white/10 rounded-full blur-2xl transform -translate-x-16 translate-y-16"></div>
+        <div className="flex flex-col gap-6 animate-fade-up">
+            <div>
+                <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
+                    <Link href={`/u/projects/${project.id}`}>
+                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        {project.name}
+                    </Link>
+                </Button>
+            </div>
+            <PageHeader
+                eyebrow="Project settings"
+                title={`Edit ${project.name}`}
+                description={project.description || "Update the project's details, delivery rules and fallback channels."}
+            />
 
-                        <div className="relative z-10">
-                            <div className="flex items-center space-x-3 mb-4">
-                                <div className="p-3 bg-white/20 rounded-2xl backdrop-blur-sm">
-                                    <Settings className="w-8 h-8 text-white" />
-                                </div>
-                                <div>
-                                    <h1 className="text-4xl font-bold text-white">
-                                        Update {project.name}
-                                    </h1>
-                                    <div className="flex items-center space-x-2 mt-2">
-                                        <Sparkles className="w-5 h-5 text-yellow-300" />
-                                        <p className="text-indigo-100 font-medium">
-                                            {project.description || "No description provided"}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-8">
+                {/* Basic Information */}
+                <FormSection title="Basic information" description="How this project appears in your dashboard and which website it belongs to.">
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                        <Field label="Project name" htmlFor="project-name" required error={errors.name?.message}>
+                            <Input
+                                id="project-name"
+                                type="text"
+                                {...register("name", {
+                                    required: "Project name is required",
+                                    minLength: {
+                                        value: 3,
+                                        message: "Name must be at least 3 characters",
+                                    },
+                                })}
+                                placeholder="Enter project name"
+                                aria-invalid={!!errors.name}
+                            />
+                        </Field>
+
+                        <Field label="Website" htmlFor="project-website" error={errors.website?.id?.message}>
+                            <Controller
+                                name="website.id"
+                                control={control}
+                                render={({ field }) => (
+                                    <Select
+                                        onValueChange={(value) => field.onChange(+value)}
+                                        value={field.value ? field.value.toString() : undefined}
+                                    >
+                                        <SelectTrigger id="project-website">
+                                            <SelectValue placeholder="Select website" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {websites.map((website) => (
+                                                <SelectItem key={website.id} value={website.id.toString()}>
+                                                    {website.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
+                        </Field>
                     </div>
 
-                    {/* Form */}
-                    <form onSubmit={handleSubmit(onSubmit)} className="p-8 space-y-10">
-                        {/* Basic Information */}
-                        <div className="space-y-8">
-                            <div className="flex items-center space-x-3">
-                                <div className="p-2 bg-gradient-to-r from-indigo-500 to-purple-500 rounded-xl">
-                                    <Zap className="w-5 h-5 text-white" />
-                                </div>
-                                <h2 className="text-2xl font-bold text-slate-300">
-                                    Basic Information
-                                </h2>
-                            </div>
+                    <Field label="Description" htmlFor="project-description" error={errors.description?.message}>
+                        <Textarea
+                            id="project-description"
+                            {...register("description")}
+                            rows={4}
+                            placeholder="Describe your project..."
+                        />
+                    </Field>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                <div className="space-y-2">
-                                    <Label className="block text-sm font-semibold text-slate-300 mb-3 ">
-                                        Project Name
-                                    </Label>
-                                    <Input
-                                        type="text"
-                                        {...register("name", {
-                                            required: "Project name is required",
-                                            minLength: {
-                                                value: 3,
-                                                message: "Name must be at least 3 characters",
-                                            },
-                                        })}
-                                        placeholder="Enter project name"
-                                    />
-                                    {errors.name && (
-                                        <p className="mt-2 text-sm text-red-600 flex items-center space-x-1">
-                                            <AlertCircle className="w-4 h-4" />
-                                            <span>{errors.name.message}</span>
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label className="block text-sm font-semibold text-slate-300 mb-3">
-                                        Website
-                                    </Label>
-                                    <Controller
-                                        name="website.id"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Select
-                                                onValueChange={(value) => field.onChange(+value)}
-                                                defaultValue={field.value?.toString()}
-                                            >
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Select website" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {websites.map((website) => (
-                                                        <SelectItem key={website.id} value={website.id.toString()}>
-                                                            {website.name}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        )}
-                                    />
-                                    {errors.website?.id && (
-                                        <p className="text-red-500 text-sm">
-                                            {errors.website.id.message}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label className="block text-sm font-semibold text-slate-300 mb-3">
-                                    Description
-                                </Label>
-                                <Textarea
-                                    {...register("description")}
-                                    rows={5}
-                                    placeholder="Describe your project..."
-                                />
-                                {errors.description && (
-                                    <p className="mt-2 text-sm text-red-600 flex items-center space-x-1">
-                                        <AlertCircle className="w-4 h-4" />
-                                        <span>{errors.description.message}</span>
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label className="block text-sm font-semibold text-slate-300 mb-3">
-                                    Template Category
-                                </Label>
+                    <Field label="Template category" htmlFor="project-category" error={errors.category?.id?.message}>
+                        <Controller
+                            name="category.id"
+                            control={control}
+                            render={({ field }) => (
                                 <Select
-                                    onValueChange={(value) =>
-                                        reset({ ...project, category: { id: +value } })
-                                    }
-                                    defaultValue={project.category?.id.toString()}
+                                    onValueChange={(value) => field.onChange(+value)}
+                                    value={field.value ? field.value.toString() : undefined}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger id="project-category">
                                         <SelectValue placeholder="Select category" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -310,308 +260,259 @@ export function UpdateProjectForm({
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                {errors.category?.id && (
-                                    <p className="text-red-500 text-sm">
-                                        {errors.category.id.message}
-                                    </p>
-                                )}
-                            </div>
+                            )}
+                        />
+                    </Field>
+                </FormSection>
+
+                {/* Media Assets */}
+                <FormSection title="Media assets" description="Logo and banner used in notification previews.">
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                        <Controller
+                            name="logo"
+                            control={control}
+                            render={({ field }) => (
+                                <FileUpload
+                                    label="Project logo"
+                                    currentFile={project.logo}
+                                    onChange={field.onChange}
+                                    error={errors.logo?.message}
+                                />
+                            )}
+                        />
+
+                        <Controller
+                            name="banner"
+                            control={control}
+                            render={({ field }) => (
+                                <FileUpload
+                                    label="Project banner"
+                                    currentFile={project.banner}
+                                    onChange={field.onChange}
+                                    error={errors.banner?.message}
+                                />
+                            )}
+                        />
+                    </div>
+                </FormSection>
+
+                {/* Settings */}
+                <FormSection title="Status" description="Inactive projects stop accepting new notifications.">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <Label htmlFor="project-active" className="text-sm font-medium">Project active</Label>
+                            <p className="mt-1 text-xs text-muted-foreground">Toggle to pause or resume this project.</p>
                         </div>
+                        <Controller
+                            control={control}
+                            name="is_active"
+                            render={({ field }) => (
+                                <Switch
+                                    id="project-active"
+                                    checked={field.value}
+                                    onCheckedChange={field.onChange}
+                                />
+                            )}
+                        />
+                    </div>
+                </FormSection>
 
-                        {/* Media Assets */}
-                        <div className="space-y-8">
-                            <div className="flex items-center space-x-3">
-                                <div className="p-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl">
-                                    <Sparkles className="w-5 h-5 text-white" />
-                                </div>
-                                <h2 className="text-2xl font-bold text-slate-300">
-                                    Media Assets
-                                </h2>
-                            </div>
+                {/* Quiet Hours */}
+                <FormSection title="Quiet hours" description="Suppress notifications during specified hours in a chosen timezone.">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <Label htmlFor="quiet-enabled" className="text-sm font-medium">Enable quiet hours</Label>
+                            <p className="mt-1 text-xs text-muted-foreground">Suppress notifications during specified hours</p>
+                        </div>
+                        <Controller
+                            control={control}
+                            name="quiet_hours.enabled"
+                            render={({ field }) => (
+                                <Switch id="quiet-enabled" checked={field.value} onCheckedChange={field.onChange} />
+                            )}
+                        />
+                    </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    {watch("quiet_hours.enabled") && (
+                        <div className="grid grid-cols-1 gap-5 border-t pt-5 md:grid-cols-3">
+                            <Field label="Start time" htmlFor="quiet-start">
+                                <Input id="quiet-start" type="time" {...register("quiet_hours.start")} />
+                            </Field>
+                            <Field label="End time" htmlFor="quiet-end">
+                                <Input id="quiet-end" type="time" {...register("quiet_hours.end")} />
+                            </Field>
+                            <Field label="Timezone" htmlFor="quiet-tz">
                                 <Controller
-                                    name="logo"
                                     control={control}
+                                    name="quiet_hours.timezone"
                                     render={({ field }) => (
-                                        <FileUpload
-                                            label="Project Logo"
-                                            currentFile={project.logo}
-                                            onChange={field.onChange}
-                                            error={errors.logo?.message}
-                                        />
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger id="quiet-tz">
+                                                <SelectValue placeholder="Select timezone" />
+                                            </SelectTrigger>
+                                            <SelectContent className="max-h-60">
+                                                {Intl.supportedValuesOf("timeZone").map((tz) => (
+                                                    <SelectItem key={tz} value={tz}>{tz}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
                                     )}
                                 />
+                            </Field>
+                            <p className="col-span-full rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                                Notifications will be suppressed from{" "}
+                                <span className="numeric font-medium text-foreground">{watch("quiet_hours.start") || "22:00"}</span> to{" "}
+                                <span className="numeric font-medium text-foreground">{watch("quiet_hours.end") || "08:00"}</span>{" "}
+                                {watch("quiet_hours.timezone") || ""}
+                            </p>
+                        </div>
+                    )}
+                </FormSection>
 
+                {/* Rate Limiting */}
+                <FormSection title="Rate limiting" description="Prevent notification fatigue by capping sends per subscriber.">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <Label htmlFor="rate-enabled" className="text-sm font-medium">Enable rate limiting</Label>
+                            <p className="mt-1 text-xs text-muted-foreground">Caps sends per subscriber per hour and per day</p>
+                        </div>
+                        <Controller
+                            control={control}
+                            name="rate_limit.enabled"
+                            render={({ field }) => (
+                                <Switch id="rate-enabled" checked={field.value} onCheckedChange={field.onChange} />
+                            )}
+                        />
+                    </div>
+
+                    {watch("rate_limit.enabled") && (
+                        <div className="grid grid-cols-1 gap-5 border-t pt-5 md:grid-cols-2">
+                            <Field label="Max per subscriber / hour" htmlFor="rate-hour">
+                                <Input
+                                    id="rate-hour"
+                                    type="number"
+                                    min={1}
+                                    className="numeric"
+                                    {...register("rate_limit.max_per_subscriber_per_hour", { valueAsNumber: true })}
+                                />
+                            </Field>
+                            <Field label="Max per subscriber / day" htmlFor="rate-day">
+                                <Input
+                                    id="rate-day"
+                                    type="number"
+                                    min={1}
+                                    className="numeric"
+                                    {...register("rate_limit.max_per_subscriber_per_day", { valueAsNumber: true })}
+                                />
+                            </Field>
+                        </div>
+                    )}
+                </FormSection>
+
+                {/* Fallback Channels */}
+                <FormSection title="Fallback channels" description="Reach subscribers another way when push delivery fails.">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <Label htmlFor="fallback-email" className="text-sm font-medium">Email fallback</Label>
+                            <p className="mt-1 text-xs text-muted-foreground">Send email when push notification delivery fails</p>
+                        </div>
+                        <Controller
+                            control={control}
+                            name="fallback_channels.email.enabled"
+                            render={({ field }) => (
+                                <Switch id="fallback-email" checked={field.value} onCheckedChange={field.onChange} />
+                            )}
+                        />
+                    </div>
+
+                    {watch("fallback_channels.email.enabled") && (
+                        <div className="grid grid-cols-1 gap-5 border-t pt-5 md:grid-cols-2">
+                            <Field label="From name" htmlFor="fallback-from">
+                                <Input
+                                    id="fallback-from"
+                                    type="text"
+                                    placeholder="Pinglet Notifications"
+                                    {...register("fallback_channels.email.from_name")}
+                                />
+                            </Field>
+                            <Field label="Template" htmlFor="fallback-template">
                                 <Controller
-                                    name="banner"
                                     control={control}
+                                    name="fallback_channels.email.template_id"
                                     render={({ field }) => (
-                                        <FileUpload
-                                            label="Project Banner"
-                                            currentFile={project.banner}
-                                            onChange={field.onChange}
-                                            error={errors.banner?.message}
-                                        />
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger id="fallback-template">
+                                                <SelectValue placeholder="Select template" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {templateCategories.flatMap(c => c.templates || []).map((t: any) => (
+                                                    <SelectItem key={t.id} value={t.id.toString()}>{t.name || `Template ${t.id}`}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
                                     )}
                                 />
-                            </div>
+                            </Field>
                         </div>
+                    )}
 
-                        {/* Settings */}
-                        <div className="space-y-8">
-                            <div className="flex items-center space-x-3">
-                                <div className="p-2 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-xl">
-                                    <Settings className="w-5 h-5 text-white" />
-                                </div>
-                                <h2 className="text-2xl font-bold text-slate-300">
-                                    Project Settings
-                                </h2>
+                    <div className="flex items-center justify-between gap-4 border-t pt-5">
+                        <div className="opacity-60">
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="fallback-sms" className="text-sm font-medium">SMS fallback</Label>
+                                <Badge variant="muted">Coming soon</Badge>
                             </div>
-
-                            <div className="bg-gradient-to-r p-6 rounded-2xl border  ">
-                                <Controller
-                                    control={control}
-                                    name="is_active"
-                                    render={({ field }) => (
-                                        <Switch
-                                            checked={field.value}
-                                            onCheckedChange={field.onChange}
-                                        />
-                                    )}
-                                />
-                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">Text subscribers when push delivery fails</p>
                         </div>
+                        <Switch id="fallback-sms" disabled checked={false} />
+                    </div>
+                </FormSection>
 
-                        {/* Quiet Hours */}
-                        <div className="space-y-8">
-                            <div className="flex items-center space-x-3">
-                                <div className="p-2 bg-gradient-to-r from-amber-500 to-orange-500 rounded-xl">
-                                    <Clock className="w-5 h-5 text-white" />
-                                </div>
-                                <h2 className="text-2xl font-bold text-slate-300">
-                                    Quiet Hours
-                                </h2>
-                            </div>
+                {/* Submit Button */}
+                <FormFooter
+                    hint={
+                        submitStatus === "error" ? (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-destructive">
+                                <AlertCircle className="h-3.5 w-3.5" />
+                                Update failed. Check the fields and try again.
+                            </span>
+                        ) : submitStatus === "success" ? (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-success">
+                                <CheckCircle className="h-3.5 w-3.5" />
+                                Project updated
+                            </span>
+                        ) : isDirty ? (
+                            "You have unsaved changes"
+                        ) : (
+                            "All changes saved"
+                        )
+                    }
+                >
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => reset()}
+                        disabled={submitting}
+                    >
+                        <RotateCcw className="mr-2 h-4 w-4" />
+                        Reset
+                    </Button>
 
-                            <div className="space-y-6 p-6 rounded-2xl border">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <Label className="text-sm font-semibold text-slate-300">Enable Quiet Hours</Label>
-                                        <p className="text-xs text-muted-foreground mt-1">Suppress notifications during specified hours</p>
-                                    </div>
-                                    <Controller
-                                        control={control}
-                                        name="quiet_hours.enabled"
-                                        render={({ field }) => (
-                                            <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                        )}
-                                    />
-                                </div>
-
-                                {watch("quiet_hours.enabled") && (
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t">
-                                        <div className="space-y-2">
-                                            <Label className="text-sm font-semibold text-slate-300">Start Time</Label>
-                                            <Input type="time" {...register("quiet_hours.start")} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label className="text-sm font-semibold text-slate-300">End Time</Label>
-                                            <Input type="time" {...register("quiet_hours.end")} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label className="text-sm font-semibold text-slate-300">Timezone</Label>
-                                            <Controller
-                                                control={control}
-                                                name="quiet_hours.timezone"
-                                                render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} value={field.value}>
-                                                        <SelectTrigger>
-                                                            <SelectValue placeholder="Select timezone" />
-                                                        </SelectTrigger>
-                                                        <SelectContent className="max-h-60">
-                                                            {Intl.supportedValuesOf("timeZone").map((tz) => (
-                                                                <SelectItem key={tz} value={tz}>{tz}</SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-                                            />
-                                        </div>
-                                        <p className="col-span-full text-xs text-muted-foreground">
-                                            Notifications will be suppressed from {watch("quiet_hours.start") || "22:00"} to {watch("quiet_hours.end") || "08:00"} {watch("quiet_hours.timezone") || ""}
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Rate Limiting */}
-                        <div className="space-y-8">
-                            <div className="flex items-center space-x-3">
-                                <div className="p-2 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-xl">
-                                    <Shield className="w-5 h-5 text-white" />
-                                </div>
-                                <h2 className="text-2xl font-bold text-slate-300">
-                                    Rate Limiting
-                                </h2>
-                            </div>
-
-                            <div className="space-y-6 p-6 rounded-2xl border">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <Label className="text-sm font-semibold text-slate-300">Enable Rate Limiting</Label>
-                                        <p className="text-xs text-muted-foreground mt-1">Prevents notification fatigue by capping sends per subscriber</p>
-                                    </div>
-                                    <Controller
-                                        control={control}
-                                        name="rate_limit.enabled"
-                                        render={({ field }) => (
-                                            <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                        )}
-                                    />
-                                </div>
-
-                                {watch("rate_limit.enabled") && (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t">
-                                        <div className="space-y-2">
-                                            <Label className="text-sm font-semibold text-slate-300">Max per subscriber / hour</Label>
-                                            <Input
-                                                type="number"
-                                                min={1}
-                                                {...register("rate_limit.max_per_subscriber_per_hour", { valueAsNumber: true })}
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label className="text-sm font-semibold text-slate-300">Max per subscriber / day</Label>
-                                            <Input
-                                                type="number"
-                                                min={1}
-                                                {...register("rate_limit.max_per_subscriber_per_day", { valueAsNumber: true })}
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Fallback Channels */}
-                        <div className="space-y-8">
-                            <div className="flex items-center space-x-3">
-                                <div className="p-2 bg-gradient-to-r from-rose-500 to-pink-500 rounded-xl">
-                                    <Mail className="w-5 h-5 text-white" />
-                                </div>
-                                <h2 className="text-2xl font-bold text-slate-300">
-                                    Fallback Channels
-                                </h2>
-                            </div>
-
-                            <div className="space-y-6 p-6 rounded-2xl border">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <Label className="text-sm font-semibold text-slate-300">Enable Email Fallback</Label>
-                                        <p className="text-xs text-muted-foreground mt-1">Send email when push notification delivery fails</p>
-                                    </div>
-                                    <Controller
-                                        control={control}
-                                        name="fallback_channels.email.enabled"
-                                        render={({ field }) => (
-                                            <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                        )}
-                                    />
-                                </div>
-
-                                {watch("fallback_channels.email.enabled") && (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t">
-                                        <div className="space-y-2">
-                                            <Label className="text-sm font-semibold text-slate-300">From Name</Label>
-                                            <Input
-                                                type="text"
-                                                placeholder="Pinglet Notifications"
-                                                {...register("fallback_channels.email.from_name")}
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <Label className="text-sm font-semibold text-slate-300">Template</Label>
-                                            <Controller
-                                                control={control}
-                                                name="fallback_channels.email.template_id"
-                                                render={({ field }) => (
-                                                    <Select onValueChange={field.onChange} value={field.value}>
-                                                        <SelectTrigger>
-                                                            <SelectValue placeholder="Select template" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {templateCategories.flatMap(c => c.templates || []).map((t: any) => (
-                                                                <SelectItem key={t.id} value={t.id.toString()}>{t.name || `Template ${t.id}`}</SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div className="flex items-center justify-between pt-4 border-t opacity-50">
-                                    <div>
-                                        <Label className="text-sm font-semibold text-slate-300">Enable SMS Fallback</Label>
-                                        <p className="text-xs text-muted-foreground mt-1">Coming soon</p>
-                                    </div>
-                                    <Switch disabled checked={false} />
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Submit Button */}
-                        <div className="flex justify-end space-x-6 pt-8 border-t border-slate-200">
-                            <Button
-                                type="button"
-                                className="px-8 py-3 border border-slate-300 rounded-xl text-slate-300 hover:bg-slate-50 transition-all duration-300 font-medium hover:border-slate-400 hover:shadow-md"
-                                onClick={() => reset()}
-                                disabled={submitting}
-                            >
-                                Reset
-                            </Button>
-
-                            <Button
-                                type="submit"
-                                disabled={submitting}
-                                className={`px-8 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center space-x-2 transform hover:scale-105 ${submitting
-                                    ? "bg-slate-300 text-slate-500 cursor-not-allowed"
-                                    : submitStatus === "success"
-                                        ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg"
-                                        : submitStatus === "error"
-                                            ? "bg-gradient-to-r from-red-500 to-pink-500 text-white shadow-lg"
-                                            : "bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:from-indigo-700 hover:to-purple-700 shadow-lg hover:shadow-2xl"
-                                    }`}
-                            >
-                                {submitting ? (
-                                    <>
-                                        <Loader2 className="w-4 h-4 animate-spin" />
-                                        <span>Updating...</span>
-                                    </>
-                                ) : submitStatus === "success" ? (
-                                    <>
-                                        <CheckCircle className="w-5 h-5" />
-                                        <span>Updated!</span>
-                                    </>
-                                ) : submitStatus === "error" ? (
-                                    <>
-                                        <AlertCircle className="w-5 h-5" />
-                                        <span>Error</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Save className="w-5 h-5" />
-                                        <span>Update Project</span>
-                                    </>
-                                )}
-                            </Button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+                    <Button type="submit" disabled={submitting}>
+                        {submitting ? (
+                            <>
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                Updating…
+                            </>
+                        ) : (
+                            <>
+                                <Save className="mr-2 h-4 w-4" />
+                                Save changes
+                            </>
+                        )}
+                    </Button>
+                </FormFooter>
+            </form>
         </div>
     );
 }

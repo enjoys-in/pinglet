@@ -12,6 +12,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { EVENT_PRESETS, type FlowNode, type EventTriggerData, type ConditionData, type DelayData, type NotificationData, type WebhookData, type ABSplitData, type FilterData, type ScheduleData, type RateLimitData, type PresenceCheckData, type TransformData, type EmailData, type MergeData, type NoteData } from "./types"
 import JsonEditor from "./json-editor"
+import { CATEGORY_THEME, categoryFor } from "./node-shell"
+import { cn } from "@/lib/utils"
 
 interface FlowConfigPanelProps {
   node: FlowNode
@@ -51,10 +53,16 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
   }
 
   return (
-    <div className="w-80 min-w-0 max-w-80 border-l border-border bg-card flex flex-col h-full overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <h3 className="text-sm font-semibold">{TITLES[node.type!] || "Configure"}</h3>
-        <Button variant="ghost" size="icon" className="size-7" onClick={onClose}>
+    <aside className="flex h-full w-80 min-w-0 max-w-80 flex-col overflow-hidden border-l bg-card" aria-label="Node configuration">
+      <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className={cn("h-6 w-1 shrink-0 rounded-full", CATEGORY_THEME[categoryFor(node.type)].bar)} aria-hidden />
+          <div className="min-w-0">
+            <p className="eyebrow !text-[10px]">{CATEGORY_THEME[categoryFor(node.type)].label}</p>
+            <h3 className="truncate text-sm font-semibold">{TITLES[node.type!] || "Configure"}</h3>
+          </div>
+        </div>
+        <Button variant="ghost" size="icon" className="size-7" onClick={onClose} aria-label="Close configuration panel">
           <X className="size-4" />
         </Button>
       </div>
@@ -63,7 +71,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
         <div className="space-y-4">
           {/* Common Label */}
           <div className="space-y-1.5">
-            <Label className="text-xs">Label</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Label</Label>
             <Input
               value={(data.label as string) || ""}
               onChange={e => update("label", e.target.value)}
@@ -83,12 +91,12 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
             return (
             <>
               {isDuplicate && (
-                <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-                  <strong>Loop detected:</strong> The event <code className="font-mono text-red-300">{currentEvent}</code> is already used by another trigger in this flow. This will cause an infinite loop.
+                <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  <strong>Loop detected:</strong> The event <code className="font-mono font-semibold">{currentEvent}</code> is already used by another trigger in this flow. This will cause an infinite loop.
                 </div>
               )}
               <div className="space-y-1.5">
-                <Label className="text-xs">Event Preset</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Event Preset</Label>
                 <Select
                   value={isCustom ? "__custom__" : (currentEvent || "")}
                   onValueChange={val => {
@@ -133,22 +141,22 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Event Name {isCustom && <span className="text-amber-500 ml-1">(custom)</span>}</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Event Name {isCustom && <span className="ml-1 text-warning">(custom)</span>}</Label>
                 <Input
                   value={currentEvent}
                   onChange={e => update("eventName", e.target.value)}
                   placeholder={isCustom ? "my.custom.event" : "e.g. notification.sent"}
-                  className={`h-8 text-sm font-mono ${isDuplicate ? "border-red-500/50 focus-visible:ring-red-500/30" : ""}`}
+                  className={`h-8 text-sm font-mono ${isDuplicate ? "border-destructive/50 focus-visible:ring-destructive/30" : ""}`}
                 />
                 {isCustom && currentEvent === "" && (
-                  <p className="text-xs text-amber-500">Enter your custom event name</p>
+                  <p className="text-xs text-warning">Enter your custom event name</p>
                 )}
                 {isDuplicate && (
-                  <p className="text-xs text-red-400">This event is already used by another trigger node</p>
+                  <p className="text-xs text-destructive">This event is already used by another trigger node</p>
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Sample Payload (JSON)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Sample Payload (JSON)</Label>
                 <JsonEditor
                   value={(data.payload as string) || "{}"}
                   onChange={val => update("payload", val)}
@@ -164,7 +172,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "condition" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">Field / Path</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Field / Path</Label>
                 <Input
                   value={(data.field as string) || ""}
                   onChange={e => update("field", e.target.value)}
@@ -173,7 +181,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Operator</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Operator</Label>
                 <Select value={(data.operator as string) || "=="} onValueChange={val => update("operator", val)}>
                   <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -184,7 +192,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Value</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Value</Label>
                 <Input
                   value={(data.value as string) || ""}
                   onChange={e => update("value", e.target.value)}
@@ -194,11 +202,11 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">True Label</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">True Label</Label>
                   <Input value={(data.trueLabel as string) || "Yes"} onChange={e => update("trueLabel", e.target.value)} className="h-8 text-sm" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">False Label</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">False Label</Label>
                   <Input value={(data.falseLabel as string) || "No"} onChange={e => update("falseLabel", e.target.value)} className="h-8 text-sm" />
                 </div>
               </div>
@@ -209,7 +217,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "delay" && (
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1.5">
-                <Label className="text-xs">Duration</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Duration</Label>
                 <Input
                   type="number"
                   min={0}
@@ -219,7 +227,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Unit</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Unit</Label>
                 <Select value={(data.unit as string) || "minutes"} onValueChange={val => update("unit", val)}>
                   <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -239,7 +247,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "webhook" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">URL</Label>
+                <Label className="text-xs font-medium text-muted-foreground">URL</Label>
                 <Input
                   value={(data.url as string) || ""}
                   onChange={e => update("url", e.target.value)}
@@ -248,7 +256,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Method</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Method</Label>
                 <Select value={(data.method as string) || "POST"} onValueChange={val => update("method", val)}>
                   <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -259,7 +267,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Headers (JSON)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Headers (JSON)</Label>
                 <JsonEditor
                   value={(data.headers as string) || "{}"}
                   onChange={val => update("headers", val)}
@@ -268,7 +276,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Body (JSON)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Body (JSON)</Label>
                 <JsonEditor
                   value={(data.body as string) || "{}"}
                   onChange={val => update("body", val)}
@@ -277,7 +285,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Retry Count</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Retry Count</Label>
                 <Input
                   type="number"
                   min={0}
@@ -295,7 +303,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
             <>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Split A %</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">Split A %</Label>
                   <Input
                     type="number"
                     min={0}
@@ -306,7 +314,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Split B %</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">Split B %</Label>
                   <Input
                     type="number"
                     min={0}
@@ -319,11 +327,11 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">A Label</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">A Label</Label>
                   <Input value={(data.splitALabel as string) || "A"} onChange={e => update("splitALabel", e.target.value)} className="h-8 text-sm" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">B Label</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">B Label</Label>
                   <Input value={(data.splitBLabel as string) || "B"} onChange={e => update("splitBLabel", e.target.value)} className="h-8 text-sm" />
                 </div>
               </div>
@@ -334,7 +342,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "filter" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">Field / Path</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Field / Path</Label>
                 <Input
                   value={(data.field as string) || ""}
                   onChange={e => update("field", e.target.value)}
@@ -343,7 +351,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Operator</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Operator</Label>
                 <Select value={(data.operator as string) || "=="} onValueChange={val => update("operator", val)}>
                   <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -354,7 +362,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Value</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Value</Label>
                 <Input
                   value={(data.value as string) || ""}
                   onChange={e => update("value", e.target.value)}
@@ -363,7 +371,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">User Attribute (optional)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">User Attribute (optional)</Label>
                 <Input
                   value={(data.attribute as string) || ""}
                   onChange={e => update("attribute", e.target.value)}
@@ -378,7 +386,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "schedule" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">Active Days</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Active Days</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(day => {
                     const days = (data.days as string[]) || []
@@ -399,7 +407,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Start Hour (0-23)</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">Start Hour (0-23)</Label>
                   <Input
                     type="number"
                     min={0}
@@ -410,7 +418,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">End Hour (0-23)</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">End Hour (0-23)</Label>
                   <Input
                     type="number"
                     min={0}
@@ -422,7 +430,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Timezone</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Timezone</Label>
                 <Input
                   value={(data.timezone as string) || "UTC"}
                   onChange={e => update("timezone", e.target.value)}
@@ -437,7 +445,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "rate_limit" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">Max Count</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Max Count</Label>
                 <Input
                   type="number"
                   min={1}
@@ -448,7 +456,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Window</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">Window</Label>
                   <Input
                     type="number"
                     min={1}
@@ -458,7 +466,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Unit</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">Unit</Label>
                   <Select value={(data.windowUnit as string) || "hours"} onValueChange={val => update("windowUnit", val)}>
                     <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -470,7 +478,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Grouping Key (optional)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Grouping Key (optional)</Label>
                 <Input
                   value={(data.key as string) || ""}
                   onChange={e => update("key", e.target.value)}
@@ -485,7 +493,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "presence_check" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">Check Type</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Check Type</Label>
                 <Select value={(data.checkType as string) || "online"} onValueChange={val => update("checkType", val)}>
                   <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -495,7 +503,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Fallback Action</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Fallback Action</Label>
                 <Select value={(data.fallbackAction as string) || "queue"} onValueChange={val => update("fallbackAction", val)}>
                   <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -511,7 +519,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {/* ─── Transform Fields ────────────────────────────────── */}
           {node.type === "transform" && (
             <div className="space-y-1.5">
-              <Label className="text-xs">Mappings (JSON)</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Mappings (JSON)</Label>
               <JsonEditor
                 value={(data.mappings as string) || "{}"}
                 onChange={val => update("mappings", val)}
@@ -525,7 +533,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "email" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">To</Label>
+                <Label className="text-xs font-medium text-muted-foreground">To</Label>
                 <Input
                   value={(data.to as string) || ""}
                   onChange={e => update("to", e.target.value)}
@@ -534,7 +542,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Subject</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Subject</Label>
                 <Input
                   value={(data.subject as string) || ""}
                   onChange={e => update("subject", e.target.value)}
@@ -543,7 +551,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Body (HTML)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Body (HTML)</Label>
                 <Textarea
                   value={(data.body as string) || ""}
                   onChange={e => update("body", e.target.value)}
@@ -552,7 +560,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Template ID (optional)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Template ID (optional)</Label>
                 <Input
                   value={(data.templateId as string) || ""}
                   onChange={e => update("templateId", e.target.value)}
@@ -561,7 +569,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Reply-To (optional)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Reply-To (optional)</Label>
                 <Input
                   value={(data.replyTo as string) || ""}
                   onChange={e => update("replyTo", e.target.value)}
@@ -575,7 +583,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {/* ─── Merge Fields ────────────────────────────────────── */}
           {node.type === "merge" && (
             <div className="space-y-1.5">
-              <Label className="text-xs">Merge Mode</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Merge Mode</Label>
               <Select value={(data.mergeMode as string) || "all"} onValueChange={val => update("mergeMode", val)}>
                 <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -590,7 +598,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {node.type === "diverge" && (
             <>
               <div className="space-y-1.5">
-                <Label className="text-xs">Output Count (2-5)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Output Count (2-5)</Label>
                 <Select
                   value={String((data.outputCount as number) || 3)}
                   onValueChange={val => {
@@ -612,10 +620,10 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
               </div>
               <Separator />
               <div className="space-y-2">
-                <Label className="text-xs">Output Labels</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Output Labels</Label>
                 {Array.from({ length: (data.outputCount as number) || 3 }).map((_, i) => (
                   <div key={i} className="flex items-center gap-2">
-                    <div className="flex size-5 shrink-0 items-center justify-center rounded bg-purple-500/10 text-[10px] font-bold text-purple-500">{i + 1}</div>
+                    <div className="flex size-5 shrink-0 items-center justify-center rounded bg-info/10 text-[10px] font-bold text-info">{i + 1}</div>
                     <Input
                       value={((data.outputLabels as string[]) || [])[i] || ""}
                       onChange={e => {
@@ -635,7 +643,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           {/* ─── Note Fields ─────────────────────────────────────── */}
           {node.type === "note" && (
             <div className="space-y-1.5">
-              <Label className="text-xs">Content</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Content</Label>
               <Textarea
                 value={(data.content as string) || ""}
                 onChange={e => update("content", e.target.value)}
@@ -646,7 +654,7 @@ export default function FlowConfigPanel({ node, updateNodeData, onClose, usedEve
           )}
         </div>
       </ScrollArea>
-    </div>
+    </aside>
   )
 }
 
@@ -659,7 +667,7 @@ function NotificationFields({ data, update }: { data: Record<string, unknown>; u
   return (
     <>
       <div className="space-y-1.5">
-        <Label className="text-xs">Notification Type</Label>
+        <Label className="text-xs font-medium text-muted-foreground">Notification Type</Label>
         <Select value={nType} onValueChange={val => update("notificationType", val)}>
           <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -672,13 +680,13 @@ function NotificationFields({ data, update }: { data: Record<string, unknown>; u
       </div>
 
       <div className="space-y-1.5">
-        <Label className="text-xs">Title</Label>
+        <Label className="text-xs font-medium text-muted-foreground">Title</Label>
         <Input value={(data.title as string) || ""} onChange={e => update("title", e.target.value)} placeholder="Notification title" className="h-8 text-sm" />
       </div>
 
       {nType !== "1" && (
         <div className="space-y-1.5">
-          <Label className="text-xs">Description</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Description</Label>
           <Textarea value={(data.description as string) || ""} onChange={e => update("description", e.target.value)} placeholder="Message body" className="h-16 text-sm" />
         </div>
       )}
@@ -687,16 +695,16 @@ function NotificationFields({ data, update }: { data: Record<string, unknown>; u
       {(nType === "0" || nType === "2") && (
         <>
           <div className="space-y-1.5">
-            <Label className="text-xs">Icon URL</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Icon URL</Label>
             <Input value={(data.icon as string) || ""} onChange={e => update("icon", e.target.value)} className="h-8 text-sm" placeholder="https://..." />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">URL (on click)</Label>
+            <Label className="text-xs font-medium text-muted-foreground">URL (on click)</Label>
             <Input value={(data.url as string) || ""} onChange={e => update("url", e.target.value)} className="h-8 text-sm" placeholder="https://..." />
           </div>
           {nType === "0" && (
             <div className="space-y-1.5">
-              <Label className="text-xs">Variant</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Variant</Label>
               <Select value={(data.variant as string) || "default"} onValueChange={val => update("variant", val)}>
                 <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -712,15 +720,15 @@ function NotificationFields({ data, update }: { data: Record<string, unknown>; u
       {nType === "-1" && (
         <>
           <div className="space-y-1.5">
-            <Label className="text-xs">Push Icon URL</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Push Icon URL</Label>
             <Input value={(data.pushIcon as string) || ""} onChange={e => update("pushIcon", e.target.value)} className="h-8 text-sm" />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Push Image URL</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Push Image URL</Label>
             <Input value={(data.pushImage as string) || ""} onChange={e => update("pushImage", e.target.value)} className="h-8 text-sm" />
           </div>
           <div className="flex items-center justify-between">
-            <Label className="text-xs">Require Interaction</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Require Interaction</Label>
             <Switch checked={!!data.requireInteraction} onCheckedChange={val => update("requireInteraction", val)} />
           </div>
         </>
@@ -729,7 +737,7 @@ function NotificationFields({ data, update }: { data: Record<string, unknown>; u
       {/* Type 1 specific */}
       {nType === "1" && (
         <div className="space-y-1.5">
-          <Label className="text-xs">Template ID</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Template ID</Label>
           <Input value={(data.templateId as string) || ""} onChange={e => update("templateId", e.target.value)} placeholder="template_welcome" className="h-8 text-sm font-mono" />
         </div>
       )}
@@ -738,7 +746,7 @@ function NotificationFields({ data, update }: { data: Record<string, unknown>; u
       <Separator />
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label className="text-xs">Buttons ({buttons.length}/{nType === "-1" ? 2 : 3})</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Buttons ({buttons.length}/{nType === "-1" ? 2 : 3})</Label>
           <Button
             variant="ghost"
             size="sm"
@@ -750,10 +758,10 @@ function NotificationFields({ data, update }: { data: Record<string, unknown>; u
           </Button>
         </div>
         {buttons.map((btn, i) => (
-          <div key={i} className="space-y-1.5 rounded-lg border border-border/60 p-2">
+          <div key={i} className="space-y-1.5 rounded-lg border bg-surface p-2">
             <div className="flex gap-2">
               <Input value={btn.text} onChange={e => { const nb = [...buttons]; nb[i] = { ...nb[i], text: e.target.value }; update("buttons", nb) }} placeholder="Label" className="h-7 text-xs flex-1" />
-              <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={() => update("buttons", buttons.filter((_, j) => j !== i))}>
+              <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label="Remove button" onClick={() => update("buttons", buttons.filter((_, j) => j !== i))}>
                 <Trash2 className="size-3 text-destructive" />
               </Button>
             </div>

@@ -1,30 +1,47 @@
+import { Container } from "@/components/marketing/layout-primitives"
+
 const companies = [
   "IndieHackers", "SideProject", "DevTools", "LaunchPad", "BuildShip",
   "CodeCraft", "StartupKit", "ShipFast", "NextStack", "PixelForge",
 ]
 
+const metrics = [
+  { value: "500+", label: "Early adopters" },
+  { value: "99.9%", label: "Uptime SLA" },
+  { value: "<40ms", label: "Avg. latency" },
+  { value: "1M+", label: "Notifications sent" },
+]
+
 export default function LogosSection() {
   return (
-    <section className="w-full py-14">
-      <div className="mx-auto max-w-6xl px-6">
-        <p className="mb-8 text-center text-[13px] font-medium text-muted-foreground/70">
-          Built for indie hackers & growing startups
-        </p>
-        <div className="relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_10%,black_90%,transparent)]">
-          <div className="animate-marquee flex w-max items-center gap-16">
-            {[...companies, ...companies].map((company, i) => (
-              <span
-                key={`${company}-${i}`}
-                className="whitespace-nowrap text-lg font-bold text-foreground/15 transition-all duration-500 hover:text-primary/40"
-              >
-                {company}
-              </span>
-            ))}
+    <section aria-label="Social proof" className="border-y bg-surface">
+      <Container className="grid gap-10 py-12 lg:grid-cols-[1fr_1.2fr] lg:items-center lg:gap-16">
+        <div>
+          <p className="eyebrow mb-5">Built for indie hackers &amp; growing startups</p>
+          <div className="relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)]">
+            <ul className="animate-marquee flex w-max items-center gap-12">
+              {[...companies, ...companies].map((company, i) => (
+                <li
+                  key={`${company}-${i}`}
+                  aria-hidden={i >= companies.length ? true : undefined}
+                  className="whitespace-nowrap font-display text-lg font-semibold tracking-tight text-muted-foreground/70"
+                >
+                  {company}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
-        {/* Subtle divider */}
-        <div className="mt-12 h-px w-full bg-gradient-to-r from-transparent via-border/60 to-transparent" />
-      </div>
+
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4">
+          {metrics.map((m) => (
+            <div key={m.label} className="bg-card px-5 py-4">
+              <dt className="text-xs text-muted-foreground">{m.label}</dt>
+              <dd className="numeric mt-1 font-display text-2xl font-semibold tracking-tight">{m.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Container>
     </section>
   )
 }

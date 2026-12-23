@@ -8,7 +8,7 @@
  */
 
 import { fireTrackingEvent } from "./events.js";
-import { escapeHtml, relativeTime, safeUrl } from "./utils.js";
+import { escapeHtml, relativeTime, safeUrl, sanitizeHtml } from "./utils.js";
 import { audioPlayerElement } from "./audio-player.js";
 import { videoPlayerElement } from "./video-player.js";
 
@@ -179,7 +179,7 @@ function _getContainer(position) {
  * @property {HTMLElement} [customContent] - User-provided template element (type 1). When set, replaces SDK-built content.
  * @property {(data?: Object) => void} [onClick]
  * @property {(data?: Object) => void} [onClose]
- * @property {(action: string, data?: Object) => void} [onAction]
+ * @property {(action: string, data?: Object, button?: Object) => void} [onAction]
  */
 
 /**
@@ -219,28 +219,12 @@ export function showHtmlNotification(opts = {}) {
 		onAction = null,
 	} = opts;
 
-	// Tag dedup — smooth crossfade replacement
+	// Tag dedup — smooth crossfade replacement (old card is reported as "closed")
 	let isTagReplace = false;
 	if (tag && _activeByTag.has(tag)) {
 		isTagReplace = true;
 		const entry = _activeByTag.get(tag);
-		if (entry.element) {
-			// Quick fade-out for smooth transition
-			const oldCard = entry.element;
-			oldCard.style.transition = "opacity 0.15s ease, transform 0.15s ease";
-			oldCard.style.opacity = "0";
-			oldCard.style.transform += " scale(0.98)";
-			// Remove from position tracking (new card will take its slot)
-			for (const [pos, list] of _activeByPosition) {
-				const idx = list.indexOf(oldCard);
-				if (idx !== -1) { list.splice(idx, 1); break; }
-			}
-			setTimeout(() => {
-				oldCard.remove();
-				const container = oldCard.parentElement;
-				if (container && container.children.length === 0) container.remove();
-			}, 160);
-		}
+		if (entry && typeof entry.replace === "function") entry.replace();
 		_activeByTag.delete(tag);
 	}
 
@@ -394,7 +378,7 @@ export function showHtmlNotification(opts = {}) {
 					}
 					pausedAt = Date.now();
 					autoCloseTimer = setTimeout(() => {
-						dismissReason = "dropped";
+						dismissReason = "closed";
 						dismissReasonText = "auto-dismiss";
 						dismiss();
 					}, newDuration);
@@ -435,7 +419,8 @@ export function showHtmlNotification(opts = {}) {
 
 				b.addEventListener("click", (e) => {
 					e.stopPropagation();
-					dismissReason = "clicked";
+					// A "close"/"dismiss" button is a user dismissal, everything else a click
+					dismissReason = btn.action === "close" || btn.action === "dismiss" ? "dismissed" : "clicked";
 					dismissReasonText = "action:" + (btn.action || btn.text || "");
 
 					// Custom event dispatch — action: "event"
@@ -449,7 +434,7 @@ export function showHtmlNotification(opts = {}) {
 						}
 					}
 
-					if (typeof onAction === "function") onAction(btn.action, { ...data, ...(btn.payload || {}) });
+					if (typeof onAction === "function") onAction(btn.action, { ...data, ...(btn.payload || {}) }, btn);
 					dismiss();
 				});
 				actionsWrap.appendChild(b);
@@ -462,7 +447,10 @@ export function showHtmlNotification(opts = {}) {
 	if (branding && branding.show !== false) {
 		const brandEl = document.createElement("div");
 		brandEl.className = "pn-branding";
-		brandEl.innerHTML = branding.html || 'Notifications by <a href="https://pinglet.enjoys.in" target="_blank" rel="noopener noreferrer">Pinglet</a>';
+		// Branding HTML comes from project config — sanitize, never assign raw innerHTML
+		brandEl.appendChild(
+			sanitizeHtml(branding.html || 'Notifications by <a href="https://pinglet.enjoys.in" target="_blank" rel="noopener noreferrer">Pinglet</a>'),
+		);
 		card.appendChild(brandEl);
 	}
 
@@ -490,14 +478,14 @@ export function showHtmlNotification(opts = {}) {
 
 	// ─ Dismiss logic ─
 	let dismissed = false;
-	let dismissReason = "closed";
+	let dismissReason = "dismissed";
 	let dismissReasonText = "user-dismiss";
 
 	function dismiss() {
 		if (dismissed) return;
 		dismissed = true;
 		if (autoCloseTimer) clearTimeout(autoCloseTimer);
-		if (tag) _activeByTag.delete(tag);
+		if (tag && _activeByTag.get(tag)?.element === card) _activeByTag.delete(tag);
 
 		// Remove from active stack
 		const posActive = _activeByPosition.get(position);
@@ -522,14 +510,36 @@ export function showHtmlNotification(opts = {}) {
 		if (typeof onClose === "function") onClose(data);
 	}
 
+	// Replaced by a newer notification with the same tag: fast fade, report "closed".
+	function replaceOut() {
+		if (dismissed) return;
+		dismissed = true;
+		if (autoCloseTimer) clearTimeout(autoCloseTimer);
+		const posActive = _activeByPosition.get(position);
+		if (posActive) {
+			const idx = posActive.indexOf(card);
+			if (idx !== -1) posActive.splice(idx, 1);
+		}
+		fireTrackingEvent("closed", card, "replaced");
+		card.style.transition = "opacity 0.15s ease, transform 0.15s ease";
+		card.style.opacity = "0";
+		card.style.transform += " scale(0.98)";
+		setTimeout(() => {
+			card.remove();
+			if (container.children.length === 0) container.remove();
+		}, 160);
+		if (typeof onClose === "function") onClose(data);
+	}
+
 	// ─ Timer with hover pause ─
 	function startTimer() {
-		if (!autoClose) return;
+		if (!autoClose || dismissed) return;
+		clearTimeout(autoCloseTimer);
 		pausedAt = Date.now();
 		progressBar.style.transition = "width " + remaining + "ms linear";
 		progressBar.style.width = "0%";
 		autoCloseTimer = setTimeout(() => {
-			dismissReason = "dropped";
+			dismissReason = "closed";
 			dismissReasonText = "auto-dismiss";
 			dismiss();
 		}, remaining);
@@ -551,7 +561,7 @@ export function showHtmlNotification(opts = {}) {
 	// ─ Events ─
 	closeBtn.addEventListener("click", (e) => {
 		e.stopPropagation();
-		dismissReason = "closed";
+		dismissReason = "dismissed";
 		dismissReasonText = "user-dismiss";
 		dismiss();
 	});
@@ -570,7 +580,7 @@ export function showHtmlNotification(opts = {}) {
 	// ─ Mount ─
 	container.appendChild(card);
 	_activeList.push(card);
-	if (tag) _activeByTag.set(tag, { close: dismiss });
+	if (tag) _activeByTag.set(tag, { close: closeWithReason, replace: replaceOut, element: card });
 	requestAnimationFrame(() => startTimer());
 
 	function closeWithReason(reason, reasonText) {

@@ -200,7 +200,7 @@ export default function WorkflowBuilder() {
 
   return (
     <div className="flex h-screen">
-      <div className="w-64 border-r border-gray-200 p-4 bg-gray-50">
+      <div className="w-64 border-r bg-surface p-4">
         <h2 className="text-lg font-semibold mb-4">Node Library</h2>
         <NodeLibrary />
       </div>
@@ -251,7 +251,7 @@ export default function WorkflowBuilder() {
       </div>
 
       {selectedNode && (
-        <div className="w-80 border-l border-gray-200 p-4 bg-gray-50">
+        <div className="w-80 border-l bg-card p-4">
           <NodeConfigPanel
             node={selectedNode as WorkflowNode}
             updateNodeData={updateNodeData}

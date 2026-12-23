@@ -1,15 +1,16 @@
 import crypto from "node:crypto";
 import { __CONFIG__ } from "@/app/config";
 import { AuthProviderFactory } from "@/app/modules/oauth2/oauth2factory";
+import { sendVerificationEmail, verifyEmailToken } from "@/handlers/services/email-verification.service";
 import { userService } from "@/handlers/services/users.service";
 import utils from "@/utils";
 import helpers from "@/utils/helpers";
-import type {
-	GoogleAuthProviderResponse,
-	ID_TOKEN,
-} from "@/utils/interfaces/provider.interface";
+import type { GoogleAuthProvider } from "@/app/modules/oauth2/provider/GoogleAuthProvider ";
+import type { GoogleAuthProviderResponse } from "@/utils/interfaces/provider.interface";
 import { MailService } from "@/utils/services/mail/mailService";
 import { Cache } from "@/utils/services/redis/cacheService";
+import { clearSessionCookie, issueSessionCookie, revokeUserSessions } from "@/utils/helpers/auth-session";
+import { Logging } from "@/logs";
 import type { Request, Response } from "express";
 const emailSvc = MailService.createInstance();
 const provider = AuthProviderFactory.createProvider(
@@ -21,6 +22,8 @@ const provider = AuthProviderFactory.createProvider(
 
 const RESET_TOKEN_PREFIX = "reset-token:";
 const RESET_TOKEN_TTL = 15 * 60; // 15 minutes
+const OAUTH_STATE_COOKIE = "oauth_state";
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 class AuthController {
 	async ResetPassword(req: Request, res: Response) {
 		try {
@@ -64,13 +67,12 @@ class AuthController {
 				return;
 			}
 
-			await userService.updateUserPassword(
-				String(email),
-				await utils.HashPassword(password),
-			);
+			await userService.setPasswordHash(user.id, await utils.HashPassword(password));
 
 			// Invalidate the token after successful reset
 			await Cache.cache.del(`${RESET_TOKEN_PREFIX}${email}`);
+			// Sign out every existing session: whoever knew the old password is locked out.
+			await revokeUserSessions(user.id);
 
 			res.json({
 				result: null,
@@ -113,7 +115,8 @@ class AuthController {
 			const token = helpers.GenerateToken();
 			await Cache.cache.set(`${RESET_TOKEN_PREFIX}${email}`, token, { EX: RESET_TOKEN_TTL });
 
-			const resetUrl = `${__CONFIG__.APP.APP_URL}/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
+			// The reset page lives on the dashboard, not the API.
+			const resetUrl = `${__CONFIG__.APP.DASHBOARD_URL}/reset-password?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
 			await emailSvc.SendMail({
 				to: email,
 				subject: "Reset Your Password",
@@ -147,9 +150,17 @@ class AuthController {
 
 	async Login(req: Request, res: Response) {
 		try {
+			const email = req.body?.email;
+			const password = req.body?.password;
+			// Without this, a missing email becomes `where: { email: undefined }`,
+			// which TypeORM drops — findOne would then return the FIRST user.
+			if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password) {
+				res.status(400).json({ message: "Email and password are required", result: null, success: false }).end();
+				return;
+			}
 			const is_user = await userService.getUserBy({
 				where: {
-					email: req.body.email,
+					email,
 				},
 				select: {
 					id: true,
@@ -159,29 +170,22 @@ class AuthController {
 					password: true,
 				},
 			});
-			if (!is_user) {
+			// Accounts created via Google have no password.
+			if (!is_user || !is_user.password) {
 				throw new Error("Invalid Credentials");
 			}
 			const isMatch = await utils.ComparePassword(
 				is_user.password,
-				req.body.password,
+				password,
 			);
 			if (!isMatch) {
 				throw new Error("Invalid Credentials");
 			}
 			const tokenBody = {
 				id: is_user.id,
-				email: req.body.email,
+				email: is_user.email,
 			};
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, is_user.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
-				httpOnly: true,
-				maxAge: exp, // 30 day
-				secure: __CONFIG__.APP.APP_ENV !== "DEV",
-				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
-			});
+			issueSessionCookie(res, tokenBody);
 
 			res
 				.json({
@@ -213,27 +217,32 @@ class AuthController {
 	}
 	async Register(req: Request, res: Response) {
 		try {
-			const is_user = await userService.exists(req.body.email);
+			const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+			const password = req.body?.password;
+			if (!email || email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+				res.status(400).json({ message: "A valid email is required", result: null, success: false }).end();
+				return;
+			}
+			if (typeof password !== "string" || password.length < 8) {
+				res.status(400).json({ message: "Password must be at least 8 characters.", result: null, success: false }).end();
+				return;
+			}
+			const is_user = await userService.exists(email);
 			if (is_user) {
 				throw new Error("Email already exists");
 			}
 			const createUser = await userService.createUser({
-				email: req.body.email,
-				password: await utils.HashPassword(req.body.password),
+				email,
+				password: await utils.HashPassword(password),
+				password_set_at: new Date(),
 			});
 			const tokenBody = {
 				id: createUser.id,
-				email: req.body.email,
+				email,
 			};
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, createUser.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
-				httpOnly: true,
-				maxAge: exp, // 30 day
-				secure: __CONFIG__.APP.APP_ENV !== "DEV",
-				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
-			});
+			issueSessionCookie(res, tokenBody);
+			// Fire-and-forget: never fails (logs instead) and must not delay or break sign-up.
+			void sendVerificationEmail(email);
 
 			res
 				.json({
@@ -263,141 +272,149 @@ class AuthController {
 				.end();
 		}
 	}
+	/**
+	 * Step 1 of Google sign-in: hand the client a Google consent URL.
+	 * A random `state` is bound to an httpOnly cookie so the callback can
+	 * reject forged/CSRF'd authorization responses. No user is authenticated
+	 * here — identity is only established in Callback from a verified id_token.
+	 */
 	async GoogleLogin(req: Request, res: Response) {
 		try {
-			const is_user = await userService.getUserBy({
-				where: {
-					email: req.body.email,
-				},
-				select: {
-					id: true,
-					email: true,
-					first_name: true,
-					last_name: true,
-					password: true,
-				},
-			});
-			if (!is_user) {
-				res
-					.json({
-						message: "Initiate Login",
-						result: {
-							redirect_uri: provider.getAuthUrl(),
-						},
-						success: false,
-					})
-					.end();
-				return;
-			}
-			const tokenBody = {
-				id: is_user.id,
-				email: req.body.email,
-			};
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, is_user.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
+			const state = crypto.randomBytes(24).toString("hex");
+			res.cookie(OAUTH_STATE_COOKIE, state, {
 				httpOnly: true,
-				maxAge: exp, // 30 day
+				maxAge: OAUTH_STATE_TTL_MS,
 				secure: __CONFIG__.APP.APP_ENV !== "DEV",
 				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
 			});
-
 			res
 				.json({
-					message: "Logged In",
-					result: {
-						id: tokenBody.id,
-						email: is_user.email,
-						first_name: is_user.first_name,
-						last_name: is_user.last_name,
-					},
+					message: "Initiate Login",
+					result: { redirect_uri: provider.getAuthUrl(state) },
 					success: true,
 				})
 				.end();
 		} catch (error: any) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
 			res
 				.json({
-					message: "Something went wrong",
+					message: error instanceof Error ? error.message : "Something went wrong",
 					result: null,
 					success: false,
 				})
 				.end();
 		}
 	}
+	/**
+	 * Step 2 of Google sign-in: exchange the code, verify the id_token with
+	 * Google's keys, then find-or-create the user and issue our session cookie.
+	 */
 	async Callback(req: Request, res: Response) {
 		try {
 			const code = req.query?.code;
-			if (!code) {
+			const state = req.query?.state;
+			if (!code || typeof code !== "string") {
 				throw new Error("Auth Code not found");
 			}
-			const token = await provider.handleCallback<GoogleAuthProviderResponse>(
-				code as string,
+			const expectedState = req.cookies?.[OAUTH_STATE_COOKIE];
+			res.clearCookie(OAUTH_STATE_COOKIE);
+			if (!expectedState || typeof state !== "string" || state !== expectedState) {
+				throw new Error("Invalid or expired login attempt. Please try again.");
+			}
+			const token = await provider.handleCallback<GoogleAuthProviderResponse>(code);
+			if (!token?.id_token) {
+				throw new Error("Google did not return an identity token");
+			}
+			const profile = await (provider as GoogleAuthProvider).verifyIdToken(
+				token.id_token,
 			);
-			const decodedToken = utils.decodeToken(token.access_token) as ID_TOKEN;
-			const is_user = await userService.findUser(decodedToken.email);
+			if (!profile.email_verified) {
+				throw new Error("Your Google email address is not verified");
+			}
+			const email = profile.email.toLowerCase();
+			const is_user = await userService.findUser(email);
 			const tokenBody = {
 				id: 0,
-				email: decodedToken.email,
+				email,
 			};
+			let first_name = profile.given_name || profile.name || null;
+			let last_name = profile.family_name || null;
 			if (is_user) {
 				tokenBody.id = is_user.id;
+				first_name = is_user.first_name ?? first_name;
+				last_name = is_user.last_name ?? last_name;
+				// Google verified this address (checked above).
+				if (!is_user.email_verified_at) {
+					await userService.markEmailVerified(is_user.id);
+				}
 			} else {
 				const user = await userService.createUser({
-					first_name: decodedToken.name,
-					last_name: decodedToken.family_name || decodedToken.given_name,
-					email: decodedToken.email,
-					password: await utils.HashPassword(decodedToken.sub),
+					first_name: first_name ?? undefined,
+					last_name: last_name ?? undefined,
+					email,
+					// OAuth-only account: random, never-disclosed password.
+					// password_set_at stays NULL so the user may set a first password later.
+					password: await utils.HashPassword(crypto.randomBytes(32).toString("hex")),
+					email_verified_at: new Date(),
 				});
 				tokenBody.id = user.id;
 			}
 
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, tokenBody.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
-				httpOnly: true,
-				maxAge: exp, // 30 day
-				secure: __CONFIG__.APP.APP_ENV !== "DEV",
-				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
-			});
+			issueSessionCookie(res, tokenBody);
 			res
 				.json({
 					message: "OK",
 					result: {
 						id: tokenBody.id,
-						email: decodedToken.email,
-						first_name: decodedToken.name,
-						last_name: decodedToken.family_name || decodedToken.given_name,
+						email,
+						first_name,
+						last_name,
 					},
 					success: true,
 				})
 				.end();
 		} catch (error: any) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
 			res
 				.json({
-					message: "Something went wrong",
+					message: error instanceof Error ? error.message : "Something went wrong",
 					result: null,
 					success: false,
 				})
 				.end();
 		}
 	}
+	/** POST /auth/verify-email { token, email } — public, single-use link token. */
+	async VerifyEmail(req: Request, res: Response) {
+		try {
+			const token = req.body?.token;
+			const email = req.body?.email;
+			if (typeof token !== "string" || !token || token.length > 256 || typeof email !== "string" || !email || email.length > 255) {
+				res.status(400).json({ message: "Invalid or expired verification link.", result: null, success: false }).end();
+				return;
+			}
+			const outcome = await verifyEmailToken(email, token);
+			if (outcome === "invalid") {
+				res
+					.status(400)
+					.json({ message: "Invalid or expired verification link.", result: { status: "invalid" }, success: false })
+					.end();
+				return;
+			}
+			res
+				.json({
+					message: outcome === "verified" ? "Email verified." : "Email already verified.",
+					result: { status: outcome },
+					success: true,
+				})
+				.end();
+		} catch (error: any) {
+			Logging.dev(`[verify-email] ${error?.message || error}`, "error");
+			res.status(500).json({ message: "Could not verify email", result: null, success: false }).end();
+		}
+	}
 	async Logout(req: Request, res: Response) {
 		try {
-			res.clearCookie("access_token");
+			// Must match the options used when setting it, or browsers keep the cookie.
+			clearSessionCookie(res);
 			res
 				.json({
 					message: "OK",

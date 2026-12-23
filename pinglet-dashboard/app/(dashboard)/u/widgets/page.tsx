@@ -3,9 +3,19 @@ import { useLayoutEffect, useState } from "react"
 
 import { Plus, Edit, Trash2, MoreHorizontal, RefreshCcw, CopyCheck, LayoutGrid, Clock, Blocks } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { StatCard } from "@/components/dashboard/stat-card"
+import { EmptyState } from "@/components/dashboard/empty-state"
+import { DataToolbar } from "@/components/dashboard/data-toolbar"
+import { StatusBadge } from "@/components/dashboard/status-badge"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +34,7 @@ import { useLoadingStore } from "@/store/loading.store"
 import { signal } from "@/lib/requestController"
 import { isCancel } from "axios"
 import { db } from "@/lib/db"
+import { getCachedWidgets, refreshWidgetsCache } from "../_lib/cache"
 import Link from "next/link"
 import { __config } from "@/constants/config"
 import { AllWidgetResponse, Widget } from "@/lib/interfaces/widget.interface"
@@ -34,6 +45,7 @@ export default function WidgetsPage() {
   const [widgets, setWidgets] = useState<Widget[]>([])
 
   const [deleteWidgetId, setDeleteWidgeteId] = useState<number | null>(null)
+  const [search, setSearch] = useState("")
   const { startLoading, stopLoading, isLoading } = useLoadingStore()
   const { toast } = useToast()
 
@@ -72,18 +84,15 @@ export default function WidgetsPage() {
 
 
   const refreshWidgets = () => {
-    API.getWidgets().then((response) => {
-      if (response.data.success) {
-        setWidgets(response.data.result)
-        db.bulkPutItems("widgets", response.data.result as any)
-      }
+    refreshWidgetsCache().then((rows) => {
+      if (rows) setWidgets(rows)
     })
   }
   const fetchWidgets = async () => {
-    const items = await db.getAllItems("widgets")
+    // Cache-first (malformed rows from older builds are skipped), then refresh from the API.
+    const items = await getCachedWidgets()
     if (items.length > 0) {
       setWidgets(items as AllWidgetResponse)
-      return
     }
     refreshWidgets()
   }
@@ -99,193 +108,194 @@ export default function WidgetsPage() {
     fetchWidgets()
   }, [])
 
+  const q = search.trim().toLowerCase()
+  const visibleWidgets = q
+    ? widgets.filter(
+        (w) =>
+          (w.data?.text || "").toLowerCase().includes(q) ||
+          String(w.widget_id || "").toLowerCase().includes(q),
+      )
+    : widgets
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Widgets</h1>
-          <p className="text-muted-foreground mt-1">Manage your notification widgets and embed them on your site</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href="widgets/prebuilt">
-            <Button variant="outline">
-              <Blocks className="mr-2 h-4 w-4" />
-              Prebuilt Widgets
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Engage"
+        title="Widgets"
+        description="Manage on-site notification widgets and embed them with a single script tag."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={refreshWidgets}
+              disabled={isLoading}
+              aria-label="Refresh widgets"
+            >
+              <RefreshCcw className="h-4 w-4" />
             </Button>
-          </Link>
-          <Link href="widgets/create">
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Widget
-            </Button>
-          </Link>
-          <Button variant="outline" size="icon" className="cursor-pointer" onClick={refreshWidgets} disabled={isLoading}>
-            <RefreshCcw className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Stats Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="flex items-center gap-3 py-4">
-            <div className="rounded-lg bg-primary/10 p-2.5">
-              <LayoutGrid className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Total Widgets</p>
-              <p className="text-2xl font-bold">{widgets.length}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 py-4">
-            <div className="rounded-lg bg-emerald-500/10 p-2.5">
-              <Blocks className="h-5 w-5 text-emerald-600" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Active Widgets</p>
-              <p className="text-2xl font-bold">{widgets.filter(w => w.is_active).length}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 py-4">
-            <div className="rounded-lg bg-blue-500/10 p-2.5">
-              <Clock className="h-5 w-5 text-blue-600" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Last Created</p>
-              <p className="text-sm font-medium">
-                {widgets.length > 0 ? moment(widgets[widgets.length - 1].created_at).fromNow() : "—"}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Widget Cards Grid */}
-      {widgets.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="rounded-full bg-muted p-4 mb-4">
-              <LayoutGrid className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <h3 className="text-lg font-semibold mb-1">No widgets yet</h3>
-            <p className="text-muted-foreground mb-4 max-w-sm">
-              Create your first widget to start displaying notifications on your website.
-            </p>
-            <div className="flex gap-2">
+            <Button variant="outline" asChild>
               <Link href="widgets/prebuilt">
-                <Button variant="outline">
-                  <Blocks className="mr-2 h-4 w-4" />
-                  Browse Prebuilt
-                </Button>
+                <Blocks className="mr-2 h-4 w-4" />
+                Prebuilt widgets
               </Link>
+            </Button>
+            <Button asChild>
               <Link href="widgets/create">
-                <Button>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Create Widget
-                </Button>
+                <Plus className="mr-2 h-4 w-4" />
+                Create widget
               </Link>
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <StatCard label="Total widgets" value={widgets.length} icon={LayoutGrid} tone="primary" />
+        <StatCard
+          label="Active widgets"
+          value={widgets.filter((w) => w.is_active).length}
+          icon={Blocks}
+          tone="success"
+          hint={`${widgets.filter((w) => !w.is_active).length} inactive`}
+        />
+        <StatCard
+          label="Last created"
+          value={
+            <span className="text-xl">
+              {widgets.length > 0 ? moment(widgets[widgets.length - 1].created_at).fromNow() : "—"}
+            </span>
+          }
+          icon={Clock}
+          tone="info"
+        />
+      </div>
+
+      {widgets.length === 0 ? (
+        <EmptyState
+          icon={LayoutGrid}
+          title="No widgets yet"
+          description="Create your first widget to start displaying notifications on your website."
+          action={
+            <div className="flex gap-2">
+              <Button variant="outline" asChild>
+                <Link href="widgets/prebuilt">
+                  <Blocks className="mr-2 h-4 w-4" />
+                  Browse prebuilt
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href="widgets/create">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Create widget
+                </Link>
+              </Button>
             </div>
-          </CardContent>
-        </Card>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {widgets.map((widget) => (
-            <Card key={widget.id} className="group relative hover:shadow-md transition-shadow">
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <CardTitle className="text-base truncate">
-                      {widget.data?.text || "Untitled Widget"}
-                    </CardTitle>
-                    <CardDescription className="text-xs font-mono truncate">
-                      {widget.widget_id}
-                    </CardDescription>
-                  </div>
-                  <div className="flex items-center gap-2 ml-2">
-                    <Badge variant={widget.is_active ? "default" : "secondary"} className="text-xs shrink-0">
-                      {widget.is_active ? "Active" : "Inactive"}
-                    </Badge>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => handleCopyScript(widget.widget_id)}>
-                          <CopyCheck className="mr-2 h-4 w-4" />
-                          Copy Script URL
-                        </DropdownMenuItem>
-                        <Link href={`/u/widgets/${widget.widget_id}`}>
-                          <DropdownMenuItem>
-                            <Edit className="mr-2 h-4 w-4" />
-                            Edit
+        <div className="panel overflow-hidden">
+          <DataToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search widgets…"
+            count={visibleWidgets.length}
+            countLabel={visibleWidgets.length === 1 ? "widget" : "widgets"}
+          />
+          {visibleWidgets.length === 0 ? (
+            <EmptyState
+              compact
+              icon={LayoutGrid}
+              title="No matching widgets"
+              description="Try a different search term."
+              action={
+                <Button variant="outline" size="sm" onClick={() => setSearch("")}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 bg-surface/50 p-4 md:grid-cols-2 xl:grid-cols-3">
+              {visibleWidgets.map((widget) => (
+                <article key={widget.id} className="panel-interactive group flex flex-col">
+                  <div className="flex items-start justify-between gap-3 p-4 pb-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="truncate text-sm font-semibold">{widget.data?.text || "Untitled widget"}</h3>
+                      <p className="truncate font-mono text-xs text-muted-foreground">{widget.widget_id}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <StatusBadge status={widget.is_active ? "active" : "inactive"} />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Widget actions">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => handleCopyScript(widget.widget_id)}>
+                            <CopyCheck className="mr-2 h-4 w-4" />
+                            Copy script URL
                           </DropdownMenuItem>
-                        </Link>
-                        <DropdownMenuItem
-                          onClick={() => setDeleteWidgeteId(widget.id as number)}
-                          className="text-red-600 focus:text-red-600"
-                        >
-                          <Trash2 className="mr-2 h-4 w-4" />
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          <DropdownMenuItem asChild>
+                            <Link href={`/u/widgets/${widget.widget_id}`}>
+                              <Edit className="mr-2 h-4 w-4" />
+                              Edit
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => setDeleteWidgeteId(widget.id as number)}
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </div>
-                </div>
-              </CardHeader>
-              <CardContent className="pt-0">
-                {widget.data?.description && (
-                  <p className="text-sm text-muted-foreground line-clamp-2 mb-3">
-                    {widget.data.description}
-                  </p>
-                )}
-                {widget.data?.imageUrl && (
-                  <div className="rounded-md overflow-hidden border mb-3">
-                    <img
-                      src={widget.data.imageUrl}
-                      alt=""
-                      className="w-full h-32 object-cover"
-                    />
+                  <div className="flex flex-1 flex-col px-4 pb-4">
+                    {widget.data?.description && (
+                      <p className="mb-3 line-clamp-2 text-[13px] text-muted-foreground">{widget.data.description}</p>
+                    )}
+                    {widget.data?.imageUrl && (
+                      <div className="mb-3 overflow-hidden rounded-lg border bg-muted">
+                        <img src={widget.data.imageUrl} alt="" className="h-32 w-full object-cover" />
+                      </div>
+                    )}
+                    {widget.config && (
+                      <div className="mb-3 flex flex-wrap gap-1">
+                        <Badge variant="muted" className="font-mono text-[10px]">
+                          {widget.config.position}
+                        </Badge>
+                        {widget.config.autoDismiss && (
+                          <Badge variant="muted" className="font-mono text-[10px]">
+                            dismiss: {widget.config.autoDismissSeconds}s
+                          </Badge>
+                        )}
+                        {widget.config.autoShow && (
+                          <Badge variant="muted" className="font-mono text-[10px]">
+                            {widget.config.autoShowDelaySeconds > 0
+                              ? `show: ${widget.config.autoShowDelaySeconds}s delay`
+                              : "auto show"}
+                          </Badge>
+                        )}
+                        {widget.config.animation !== "none" && (
+                          <Badge variant="muted" className="font-mono text-[10px]">
+                            {widget.config.animation}
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+                    <div className="mt-auto flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                      <span>Created {moment(widget.created_at).fromNow()}</span>
+                      <span>Updated {moment(widget.updated_at).fromNow()}</span>
+                    </div>
                   </div>
-                )}
-                {/* Config badges */}
-                {widget.config && (
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                      {widget.config.position}
-                    </Badge>
-                    {widget.config.autoDismiss && (
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                        dismiss: {widget.config.autoDismissSeconds}s
-                      </Badge>
-                    )}
-                    {widget.config.autoShow && (
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                        {widget.config.autoShowDelaySeconds > 0
-                          ? `show: ${widget.config.autoShowDelaySeconds}s delay`
-                          : "auto show"}
-                      </Badge>
-                    )}
-                    {widget.config.animation !== 'none' && (
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                        {widget.config.animation}
-                      </Badge>
-                    )}
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-xs text-muted-foreground pt-2 border-t">
-                  <span>Created {moment(widget.created_at).fromNow()}</span>
-                  <span>Updated {moment(widget.updated_at).fromNow()}</span>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -304,7 +314,7 @@ export default function WidgetsPage() {
             }}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => deleteWidgetId && handleDelete(deleteWidgetId)}
-              className="bg-red-600 hover:bg-red-700 cursor-pointer"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               autoFocus
               disabled={deleteWidgetId === null || isLoading}
             >

@@ -31,10 +31,8 @@ export class QueueService {
 		data: unknown,
 		opts?: JobsOptions,
 	): Promise<void> {
-		const queue = new BullMQQueue(QUEUE_NAME[queueName], {
-			connection: QueueService.connection,
-		});
-		await queue.add(QUEUE_JOBS[jobName], data, opts);
+		// Reuse the cached queue: a new Queue per call leaked a Redis connection each time.
+		await QueueService.createQueue(queueName).add(QUEUE_JOBS[jobName], data, opts);
 	}
 
 	static createWorker(

@@ -7,6 +7,13 @@ export interface WebhookResponse {
     config: Partial<WebhookConfig>;
     triggers_on: WebhookEvent[];
     is_active: boolean;
+    success_count?: number;
+    failure_count?: number;
+    last_triggered_at?: string | null;
+    /** success_count + failure_count (computed by GET /webhooks) */
+    triggers?: number;
+    /** Percentage 0..100 (computed by GET /webhooks) */
+    success_rate?: number;
     created_at: string;
     updated_at: string;
     deleted_at: string | null;

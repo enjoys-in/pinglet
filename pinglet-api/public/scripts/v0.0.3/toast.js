@@ -7,6 +7,7 @@
 /** @typedef {import('./types/index.js').ProjectConfig} ProjectConfig */
 
 import { fireCustomEvent } from "./events.js";
+import { sanitizeHtml } from "./utils.js";
 
 // ─── Module State ───
 
@@ -68,9 +69,13 @@ export function createBrandingElement(branding) {
 	if (brandingElement) return brandingElement;
 	brandingElement = document.createElement("div");
 	brandingElement.className = "pinglet-branding";
-	brandingElement.innerHTML =
-		branding?.html ||
-		'Notifications by <a href="https://pinglet.enjoys.in" class="pinglet-link" target="_blank" rel="noopener noreferrer" style="color:#4da6ff;text-decoration:none;">Pinglet</a>';
+	if (branding?.html) {
+		// Project-supplied HTML — sanitize instead of assigning raw innerHTML
+		brandingElement.appendChild(sanitizeHtml(branding.html));
+	} else {
+		brandingElement.innerHTML =
+			'Notifications by <a href="https://pinglet.enjoys.in" class="pinglet-link" target="_blank" rel="noopener noreferrer" style="color:#4da6ff;text-decoration:none;">Pinglet</a>';
+	}
 	Object.assign(brandingElement.style, {
 		fontSize: "11px",
 		color: "#808080",
@@ -235,7 +240,7 @@ export function renderToast(contentEl, globalConfig) {
 		if (config?.auto_dismiss) {
 			closeTimeout = setTimeout(() => {
 				if (toastStack.contains(contentEl)) {
-					prepareEventBody("dropped", contentEl, "user doesn't engaged");
+					prepareEventBody("closed", contentEl, "auto-dismiss");
 					removeToast(contentEl, config?.transition || "fade");
 				}
 			}, config.duration || 5000);
@@ -257,7 +262,7 @@ export function renderToast(contentEl, globalConfig) {
 
 /**
  * Prepare and dispatch a notification event from a toast element.
- * @param {"clicked"|"dropped"|"closed"} event - Event type
+ * @param {"clicked"|"dismissed"|"closed"} event - Event type
  * @param {HTMLElement} contentEl - Toast element
  * @param {string} [reason="user-dismiss"] - Reason
  */

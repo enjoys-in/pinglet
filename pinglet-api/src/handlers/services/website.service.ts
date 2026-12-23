@@ -37,14 +37,17 @@ class WebsiteService {
 			},
 		});
 	}
-	updateWebsite(id: number, data: DeepPartial<WebsiteEntity>) {
-		return this.websiteRepo.update(id, data);
+	/** Owner-scoped update; check `.affected`. */
+	updateWebsiteForUser(id: number, userId: number, data: DeepPartial<WebsiteEntity>) {
+		return this.websiteRepo.update({ id, user: { id: userId } }, data as any);
 	}
-	deleteWebsite(id: number) {
-		return this.websiteRepo.softDelete(id);
+	/** Owner-scoped soft delete; check `.affected`. */
+	deleteWebsiteForUser(id: number, userId: number) {
+		return this.websiteRepo.softDelete({ id, user: { id: userId } });
 	}
-	restoreWebsite(domain: string) {
-		return this.websiteRepo.restore({ domain });
+	/** Owner-scoped restore of a soft-deleted website. */
+	restoreWebsiteForUser(domain: string, userId: number) {
+		return this.websiteRepo.restore({ domain, user: { id: userId } });
 	}
 }
 

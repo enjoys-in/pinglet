@@ -18,11 +18,16 @@ class WebhookService {
 	getWebhooksByUserId(id: number) {
 		return this.webhookRepo.find({ where: { user_id: id } });
 	}
-	updateWebhook(id: number, data: DeepPartial<WebhookEntity>) {
-		return this.webhookRepo.update(id, data);
+	getOwnedWebhook(id: number, userId: number) {
+		return this.webhookRepo.findOneBy({ id, user_id: userId });
 	}
-	deleteWebhook(id: number) {
-		return this.webhookRepo.softDelete(id);
+	/** Owner-scoped update; check `.affected`. */
+	updateWebhookForUser(id: number, userId: number, data: DeepPartial<WebhookEntity>) {
+		return this.webhookRepo.update({ id, user_id: userId }, data as any);
+	}
+	/** Owner-scoped soft delete; check `.affected`. */
+	deleteWebhookForUser(id: number, userId: number) {
+		return this.webhookRepo.softDelete({ id, user_id: userId });
 	}
 	getWebhooksByEvent(userId: number, event: WebhookEvent) {
 		return this.webhookRepo

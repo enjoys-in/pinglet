@@ -11,7 +11,7 @@ export abstract class AbstractOAuth2Provider implements IAuthProvider {
 		this.redirectUri = redirectUri;
 	}
 
-	abstract getAuthUrl(): string;
+	abstract getAuthUrl(state?: string): string;
 
 	abstract handleCallback<T>(code: string): Promise<T>;
 

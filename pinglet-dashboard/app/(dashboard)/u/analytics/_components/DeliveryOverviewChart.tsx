@@ -1,24 +1,23 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useId } from "react"
 import { Area, AreaChart, XAxis, YAxis, CartesianGrid } from "recharts"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart"
+import { Send } from "lucide-react"
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, type ChartConfig } from "@/components/ui/chart"
 import { API } from "@/lib/api/handler"
 import { fillTimeBuckets } from "@/lib/helper"
-import { Loader2 } from "lucide-react"
+import { AXIS_PROPS, AnalyticsChartCard, AreaGradient, RangeSelect } from "./chart-shell"
 
 const chartConfig = {
   sent: {
     label: "Sent",
-    color: "hsl(152, 69%, 47%)",
+    color: "hsl(var(--chart-1))",
   },
   failed: {
     label: "Failed",
-    color: "hsl(0, 84%, 60%)",
+    color: "hsl(var(--chart-5))",
   },
-}
+} satisfies ChartConfig
 
 interface Props {
   initialData: Array<{ time: string; sent: number; failed: number }> | null
@@ -28,6 +27,7 @@ export function DeliveryOverviewChart({ initialData }: Props) {
   const [timeFilter, setTimeFilter] = useState("daily")
   const [rawData, setRawData] = useState(initialData ?? [])
   const [loading, setLoading] = useState(false)
+  const gid = useId().replace(/:/g, "")
 
   const data = fillTimeBuckets(rawData, timeFilter)
 
@@ -45,44 +45,29 @@ export function DeliveryOverviewChart({ initialData }: Props) {
   }, [])
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <div>
-          <CardTitle>Delivery Overview</CardTitle>
-          <CardDescription>Monitor delivery success and failure rates</CardDescription>
-        </div>
-        <Select value={timeFilter} onValueChange={handleFilterChange}>
-          <SelectTrigger className="w-[140px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="5min">Last 5 Minutes</SelectItem>
-            <SelectItem value="1hour">Last 1 Hour</SelectItem>
-            <SelectItem value="daily">Daily</SelectItem>
-            <SelectItem value="weekly">Weekly</SelectItem>
-            <SelectItem value="monthly">Monthly</SelectItem>
-          </SelectContent>
-        </Select>
-      </CardHeader>
-      <CardContent>
-        {loading ? (
-          <div className="h-[400px] flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-        ) : data.length === 0 ? (
-          <div className="h-[400px] flex items-center justify-center text-sm text-muted-foreground">No data available</div>
-        ) : (
-          <ChartContainer config={chartConfig} className="h-[400px] w-full">
-            <AreaChart accessibilityLayer data={data} margin={{ left: 12, right: 12 }}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
-              <YAxis />
-              <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-              <Area dataKey="sent" type="monotone" fill="var(--color-sent)" fillOpacity={0.4} stroke="var(--color-sent)" stackId="a" />
-              <Area dataKey="failed" type="monotone" fill="var(--color-failed)" fillOpacity={0.4} stroke="var(--color-failed)" stackId="b" />
-              <ChartLegend content={<ChartLegendContent />} />
-            </AreaChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
+    <AnalyticsChartCard
+      title="Delivery overview"
+      description="Successful and failed deliveries over time"
+      icon={Send}
+      loading={loading}
+      empty={data.length === 0}
+      actions={<RangeSelect label="Delivery overview time range" value={timeFilter} onChange={handleFilterChange} />}
+    >
+      <ChartContainer config={chartConfig} className="aspect-auto h-full w-full">
+        <AreaChart accessibilityLayer data={data} margin={{ left: 0, right: 8, top: 8 }}>
+          <defs>
+            <AreaGradient id={`${gid}-sent`} color="var(--color-sent)" />
+            <AreaGradient id={`${gid}-failed`} color="var(--color-failed)" />
+          </defs>
+          <CartesianGrid vertical={false} strokeDasharray="3 3" />
+          <XAxis dataKey="time" {...AXIS_PROPS} minTickGap={24} />
+          <YAxis {...AXIS_PROPS} width={36} allowDecimals={false} />
+          <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+          <Area dataKey="sent" type="monotone" fill={`url(#${gid}-sent)`} stroke="var(--color-sent)" strokeWidth={2} stackId="a" />
+          <Area dataKey="failed" type="monotone" fill={`url(#${gid}-failed)`} stroke="var(--color-failed)" strokeWidth={2} stackId="b" />
+          <ChartLegend content={<ChartLegendContent />} />
+        </AreaChart>
+      </ChartContainer>
+    </AnalyticsChartCard>
   )
 }

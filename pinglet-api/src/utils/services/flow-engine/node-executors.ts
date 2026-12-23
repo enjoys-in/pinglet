@@ -3,13 +3,114 @@
  * Each returns { output, nextHandles } telling the engine which edges to follow.
  * All payloads match the spec in node.txt exactly.
  */
+import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { FlowNodeType } from "@/factory/entities/flow.entity";
+import { ProjectEntity } from "@/factory/entities/project.entity";
+import { InjectRepository } from "@/factory/typeorm";
 import { Cache } from "@/utils/services/redis/cacheService";
 import { MailService } from "@/utils/services/mail/mailService";
 import { QueueService } from "@/utils/services/queue";
 import { QUEUE_JOBS } from "@/utils/services/queue/name";
 
 const sendPushQueue = QueueService.createQueue("SEND_BROWSER_NOTIFICATION");
+
+// ─── Outbound-request safety (webhook node) ───
+
+/** True for loopback, private, link-local (incl. 169.254.169.254 metadata), CGNAT, multicast, reserved… */
+function isBlockedIp(ip: string): boolean {
+	const family = isIP(ip);
+	if (family === 4) {
+		const [a, b, c] = ip.split(".").map(Number);
+		return (
+			a === 0 || // "this" network
+			a === 10 || // private
+			a === 127 || // loopback
+			(a === 100 && b >= 64 && b <= 127) || // CGNAT
+			(a === 169 && b === 254) || // link-local / cloud metadata
+			(a === 172 && b >= 16 && b <= 31) || // private
+			(a === 192 && b === 168) || // private
+			(a === 192 && b === 0 && (c === 0 || c === 2)) || // IETF protocol assignments (192.0.0.0/24) + TEST-NET-1 (192.0.2.0/24)
+			(a === 198 && (b === 18 || b === 19)) || // benchmarking
+			(a === 198 && b === 51) || // TEST-NET-2
+			(a === 203 && b === 0) || // TEST-NET-3
+			a >= 224 // multicast + reserved + broadcast
+		);
+	}
+	if (family === 6) {
+		const v = ip.toLowerCase().replace(/^\[|\]$/g, "");
+		if (v === "::" || v === "::1") return true;
+		// IPv4-mapped / compatible (::ffff:a.b.c.d, ::a.b.c.d)
+		const mapped = /^(?:::ffff:|::)(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+		if (mapped) return isBlockedIp(mapped[1]);
+		const hexMapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v);
+		if (hexMapped) {
+			const hi = Number.parseInt(hexMapped[1], 16);
+			const lo = Number.parseInt(hexMapped[2], 16);
+			return isBlockedIp(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+		}
+		const first = Number.parseInt(v.split(":")[0] || "0", 16);
+		return (
+			(first & 0xfe00) === 0xfc00 || // fc00::/7 unique-local
+			(first & 0xffc0) === 0xfe80 || // fe80::/10 link-local
+			(first & 0xff00) === 0xff00 || // ff00::/8 multicast
+			v.startsWith("64:ff9b:") || // NAT64 (can reach IPv4 internals)
+			v.startsWith("2001:db8:") || // documentation
+			v.startsWith("2002:") // 6to4 (embeds arbitrary IPv4)
+		);
+	}
+	return true; // not an IP at all → block
+}
+
+/**
+ * Throws unless `rawUrl` is http(s) and every address its host resolves to is public.
+ * NOTE: DNS is re-resolved by fetch afterwards, so a rebinding attacker with a
+ * very low TTL could still race this check; full protection needs a pinned-IP agent.
+ */
+export async function assertPublicHttpUrl(rawUrl: string): Promise<void> {
+	let url: URL;
+	try {
+		url = new URL(rawUrl);
+	} catch {
+		throw new Error("Invalid webhook URL");
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") {
+		throw new Error("Webhook URL must use http or https");
+	}
+	if (url.username || url.password) throw new Error("Webhook URL must not contain credentials");
+	const host = url.hostname.replace(/^\[|\]$/g, "");
+	if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal")) {
+		throw new Error("Webhook URL host is not allowed");
+	}
+	const addresses = isIP(host)
+		? [{ address: host }]
+		: await dnsLookup(host, { all: true, verbatim: true }).catch(() => {
+				throw new Error("Webhook URL host could not be resolved");
+			});
+	if (addresses.length === 0 || addresses.some((a) => isBlockedIp(a.address))) {
+		throw new Error("Webhook URL resolves to a private or reserved address");
+	}
+}
+
+function escapeHtml(v: string): string {
+	return v
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+/** Account email of the user owning the project (unique_id). */
+async function getProjectOwnerEmail(projectUniqueId: string): Promise<string | null> {
+	if (!projectUniqueId) return null;
+	const project = await InjectRepository(ProjectEntity).findOne({
+		where: { unique_id: projectUniqueId },
+		select: { id: true, user: { id: true, email: true } },
+		relations: { user: true },
+	});
+	return project?.user?.email || null;
+}
 const sendToKafkaQueue = QueueService.createQueue("SEND_KAFKA_NOTIFICATION");
 
 export interface ExecutionContext {
@@ -266,14 +367,24 @@ const executeWebhook: NodeExecutor = async (node, ctx) => {
 		? JSON.stringify({ ...bodyTemplate, projectId: ctx.projectId, trigger: ctx.triggerPayload })
 		: JSON.stringify({ projectId: ctx.projectId, trigger: ctx.triggerPayload, variables: ctx.variables });
 
+	// SSRF guard: only http(s) to public addresses (re-checked on every attempt,
+	// and redirects are not followed so a 30x can't bounce us to an internal host).
+	try {
+		await assertPublicHttpUrl(d.url);
+	} catch (err: any) {
+		return { status: "error", error: err?.message || "Webhook URL not allowed" };
+	}
+
 	let lastError: string | undefined;
 	for (let attempt = 0; attempt <= retries; attempt++) {
 		try {
+			await assertPublicHttpUrl(d.url);
 			const resp = await fetch(d.url, {
 				method,
 				headers: { "Content-Type": "application/json", ...headers },
 				body: method === "GET" ? undefined : payload,
 				signal: AbortSignal.timeout(15000),
+				redirect: "manual",
 			});
 
 			if (resp.ok) {
@@ -462,23 +573,38 @@ const executeTransform: NodeExecutor = async (node, ctx) => {
 // ═══════════════════════════════════════════════════════════════
 const executeEmail: NodeExecutor = async (node, ctx) => {
 	const d = node.data || {};
-	let to = d.to || "";
-	// Resolve template variables like {{email}}
-	to = to.replace(/\{\{(\w+)\}\}/g, (_: string, key: string) =>
-		ctx.triggerPayload[key] ?? ctx.variables[key] ?? "",
-	);
+	// SECURITY: flows are triggered by public, unauthenticated SDK events whose
+	// payload is attacker-controlled, so recipients can NOT come from the event
+	// (that would turn the flow into an open mail relay on our SMTP). The only
+	// allowed recipient is the project owner's account email. If `to` is empty
+	// it defaults to the owner; any other configured address is rejected.
+	const ownerEmail = await getProjectOwnerEmail(ctx.projectId);
+	if (!ownerEmail) return { status: "error", error: "Project owner email not found" };
 
-	if (!to) return { status: "error", error: "Email recipient not configured" };
+	const configured = String(d.to || "")
+		.split(/[,;]/)
+		.map((s) => s.trim())
+		.filter(Boolean);
+	if (configured.some((addr) => addr.toLowerCase() !== ownerEmail.toLowerCase())) {
+		return {
+			status: "error",
+			error: "Email node can only send to the project owner's account email",
+		};
+	}
+	const to = ownerEmail;
+
+	const lookup = (key: string) => ctx.triggerPayload[key] ?? ctx.variables[key] ?? "";
 
 	let subject = d.subject || "Pinglet Flow";
-	subject = subject.replace(/\{\{(\w+)\}\}/g, (_: string, key: string) =>
-		ctx.triggerPayload[key] ?? ctx.variables[key] ?? "",
-	);
+	// Header-safe: no CR/LF from event data.
+	subject = subject
+		.replace(/\{\{(\w+)\}\}/g, (_: string, key: string) => String(lookup(key)))
+		.replace(/[\r\n]+/g, " ")
+		.slice(0, 200);
 
 	let body = d.body || "";
-	body = body.replace(/\{\{(\w+)\}\}/g, (_: string, key: string) =>
-		ctx.triggerPayload[key] ?? ctx.variables[key] ?? "",
-	);
+	// Event data is untrusted — HTML-escape interpolated values.
+	body = body.replace(/\{\{(\w+)\}\}/g, (_: string, key: string) => escapeHtml(String(lookup(key))));
 
 	try {
 		const mailer = MailService.getInstance();

@@ -1,250 +1,131 @@
 import React from "react";
 
-import {
-    Globe,
-    Calendar,
-    Tag,
-    ExternalLink,
-    Folder,
-    Clock,
-    Copy,
-    Eye,
-    TrendingUp,
-    Code,
-    ChevronRight,
-} from "lucide-react";
+import { BookOpen, ChevronRight, Code, Folder, Globe, Tag } from "lucide-react";
 import { ProjectDetailsResponse } from "@/lib/interfaces/project.interface";
 import { formatDate } from "@/lib/utils";
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { SectionCard } from "@/components/dashboard/section-card";
+import { PropertyList } from "@/components/dashboard/property-list";
+import { StatusBadge } from "@/components/dashboard/status-badge";
+import { CopyField } from "@/components/dashboard/copy-field";
 
+/** Right-hand column of the project detail page: website, category and quick links. */
 const ProjectWebsiteInfoCard = ({
     project,
     website,
     copyToClipboard,
-    StatusBadge,
     category
 }: {
     project: ProjectDetailsResponse;
     website: ProjectDetailsResponse["website"];
     category: ProjectDetailsResponse["category"];
     copyToClipboard: (text: string, type: string) => void;
-    StatusBadge: React.FC<{ isActive: boolean }>;
-
 }) => {
     return (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="space-y-6">
+            {/* Project properties */}
+            <SectionCard title="Properties">
+                <div className="space-y-4">
+                    <CopyField
+                        label="Project ID"
+                        value={project.unique_id.toString()}
+                        onCopied={() => copyToClipboard(project.unique_id.toString(), "project")}
+                    />
+                    <PropertyList
+                        items={[
+                            { label: "Status", value: <StatusBadge status={project.is_active ? "active" : "inactive"} /> },
+                            { label: "Created", value: <span className="numeric">{formatDate(project.created_at)}</span> },
+                            { label: "Updated", value: <span className="numeric">{formatDate(project.updated_at)}</span> },
+                        ]}
+                    />
+                </div>
+            </SectionCard>
+
             {/* Website Information */}
-            <div className="xl:col-span-2">
-                <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm">
-                    <div className="p-6">
-                        <div className="flex items-center justify-between mb-6">
-                            <div className="flex items-center">
-                                <div className="w-10 h-10 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl flex items-center justify-center mr-3 shadow-md">
-                                    <Globe className="w-5 h-5 text-white" />
-                                </div>
-                                <div>
-                                    <h2 className="text-xl font-bold text-foreground">
-                                        Website Details
-                                    </h2>
-                                    <p className="text-sm text-muted-foreground">Domain and configuration</p>
-                                </div>
+            <SectionCard
+                title="Website"
+                description="Domain and configuration"
+                icon={Globe}
+                actions={
+                    <Link href={`/u/websites/${website.id}`} className="text-xs font-medium text-primary hover:underline">
+                        View
+                    </Link>
+                }
+            >
+                <div className="space-y-4">
+                    <PropertyList
+                        items={[
+                            { label: "Name", value: website.name },
+                            { label: "Domain", value: website.domain, mono: true },
+                            { label: "Status", value: <StatusBadge status={website.is_active ? "live" : "offline"} /> },
+                            { label: "Created", value: <span className="numeric">{formatDate(website.created_at)}</span> },
+                            { label: "Last updated", value: <span className="numeric">{formatDate(website.updated_at)}</span> },
+                        ]}
+                    />
+                    <CopyField
+                        label="Website ID"
+                        value={website.id.toString()}
+                        onCopied={() => copyToClipboard(website.id.toString(), "website")}
+                    />
+                    <div className="space-y-2">
+                        <div className="text-xs font-medium text-muted-foreground">Tags</div>
+                        {website.tags.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                                {website.tags.map((tag, index) => (
+                                    <Badge key={index} variant="soft">
+                                        <Tag className="h-3 w-3" />
+                                        {tag}
+                                    </Badge>
+                                ))}
                             </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                            <div className="space-y-4">
-                                <div className="group/item">
-                                    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 block">
-                                        Website Name
-                                    </label>
-                                    <div className="flex items-center justify-between bg-muted/50 rounded-xl p-3.5 border border-border/50 group-hover/item:border-primary/30 transition-colors">
-                                        <p className="font-semibold text-foreground">
-                                            {website.name}
-                                        </p>
-                                        <Eye className="w-4 h-4 text-muted-foreground group-hover/item:text-primary transition-colors" />
-                                    </div>
-                                </div>
-
-                                <div className="group/item">
-                                    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 block">
-                                        Website ID
-                                    </label>
-                                    <div className="flex items-center justify-between bg-muted/50 rounded-xl p-3.5 border border-border/50 group-hover/item:border-primary/30 transition-colors">
-                                        <p className="font-mono text-sm text-foreground">
-                                            {website.id}
-                                        </p>
-                                        <button
-                                            onClick={() =>
-                                                copyToClipboard(website.id.toString(), "website")
-                                            }
-                                            className="text-muted-foreground hover:text-primary transition-colors"
-                                        >
-                                            <Copy className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <div className="group/item">
-                                    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 block">
-                                        Domain
-                                    </label>
-                                    <div className="flex items-center justify-between bg-muted/50 rounded-xl p-3.5 border border-border/50 group-hover/item:border-primary/30 transition-colors">
-                                        <p className="font-semibold text-foreground">
-                                            {website.domain}
-                                        </p>
-                                        <ExternalLink className="w-4 h-4 text-muted-foreground group-hover/item:text-primary transition-colors cursor-pointer" />
-                                    </div>
-                                </div>
-
-                                <div className="group/item">
-                                    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 block">
-                                        Status
-                                    </label>
-                                    <div className="bg-muted/50 rounded-xl p-3.5 border border-border/50">
-                                        <StatusBadge isActive={website.is_active} />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Tags Section */}
-                        <div className="mb-6">
-                            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3 block">
-                                Tags
-                            </label>
-                            <div className="flex flex-wrap gap-2">
-                                {website.tags.length > 0 ? (
-                                    website.tags.map((tag, index) => (
-                                        <span
-                                            key={index}
-                                            className="group/tag inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium bg-primary/5 text-primary border border-primary/15 hover:bg-primary/10 hover:border-primary/25 transition-all duration-200"
-                                        >
-                                            <Tag className="w-3 h-3 mr-1.5 group-hover/tag:rotate-12 transition-transform" />
-                                            {tag}
-                                        </span>
-                                    ))
-                                ) : (
-                                    <div className="text-center py-6 w-full">
-                                        <Tag className="w-10 h-10 text-muted-foreground/30 mx-auto mb-2" />
-                                        <p className="text-sm text-muted-foreground">No tags assigned</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Timeline */}
-                        <div className="border-t border-border/50 pt-6">
-                            <h3 className="text-sm font-semibold text-foreground mb-4">
-                                Timeline
-                            </h3>
-                            <div className="space-y-3">
-                                <div className="flex items-center">
-                                    <div className="w-9 h-9 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-full flex items-center justify-center mr-3 shadow-sm">
-                                        <Calendar className="w-4 h-4 text-white" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <p className="text-sm font-medium text-foreground">
-                                            Website Created
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {formatDate(website.created_at)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center">
-                                    <div className="w-9 h-9 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mr-3 shadow-sm">
-                                        <Clock className="w-4 h-4 text-white" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <p className="text-sm font-medium text-foreground">
-                                            Last Updated
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {formatDate(website.updated_at)}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        ) : (
+                            <p className="text-xs text-muted-foreground">No tags assigned</p>
+                        )}
                     </div>
                 </div>
-            </div>
+            </SectionCard>
 
-            {/* Right Sidebar */}
-            <div className="space-y-6">
-                {/* Category Information */}
-                <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm">
-                    <div className="p-6">
-                        <div className="flex items-center mb-5">
-                            <div className="w-9 h-9 bg-gradient-to-br from-purple-500 to-pink-600 rounded-xl flex items-center justify-center mr-3 shadow-sm">
-                                <Folder className="w-4 h-4 text-white" />
-                            </div>
-                            <h3 className="text-lg font-bold text-foreground">Category</h3>
-                        </div>
-
-                        <div className="space-y-4">
-                            <div>
-                                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1 block">
-                                    Name
-                                </label>
-                                <p className="font-semibold text-foreground">
-                                    {category.name}
-                                </p>
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1 block">
-                                    Slug
-                                </label>
-                                <p className="text-sm font-mono bg-muted/50 px-3 py-2 rounded-lg text-foreground border border-border/50">
-                                    {category.slug}
-                                </p>
-                            </div>
-
-                            <div>
-                                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1 block">
-                                    Description
-                                </label>
-                                <p className="text-sm text-muted-foreground leading-relaxed">
-                                    {category.description}
-                                </p>
-                            </div>
-
-                            <div className="pt-4 border-t border-border/50">
-                                <StatusBadge isActive={category.is_active} />
-                            </div>
-                        </div>
-                    </div>
+            {/* Category Information */}
+            <SectionCard title="Category" icon={Folder} actions={<StatusBadge status={category.is_active ? "active" : "inactive"} />}>
+                <div className="space-y-3">
+                    <PropertyList
+                        items={[
+                            { label: "Name", value: category.name },
+                            { label: "Slug", value: category.slug, mono: true },
+                        ]}
+                    />
+                    {category.description && (
+                        <p className="text-[13px] leading-relaxed text-muted-foreground">{category.description}</p>
+                    )}
                 </div>
+            </SectionCard>
 
-                {/* Quick Actions */}
-                <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm">
-                    <div className="p-6">
-                        <div className="flex items-center mb-5">
-                            <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-blue-600 rounded-xl flex items-center justify-center mr-3 shadow-sm">
-                                <TrendingUp className="w-4 h-4 text-white" />
-                            </div>
-                            <h3 className="text-lg font-bold text-foreground">
-                                Quick Actions
-                            </h3>
-                        </div>
-
-                        <div className="space-y-2">
-                            <Link href={`/u/projects/${project.id}/docs`} className="w-full flex items-center justify-between p-3.5 bg-muted/50 hover:bg-primary/5 rounded-xl border border-border/50 hover:border-primary/20 transition-all duration-200 group/btn">
-                                <div className="flex items-center">
-                                    <Code className="w-4 h-4 text-muted-foreground group-hover/btn:text-primary mr-3 transition-colors" />
-                                    <span className="text-sm font-medium text-foreground">
-                                        API Documentation
-                                    </span>
-                                </div>
-                                <ChevronRight className="w-4 h-4 text-muted-foreground group-hover/btn:text-primary transition-colors" />
-                            </Link>
-                        </div>
-                    </div>
+            {/* Quick Actions */}
+            <SectionCard title="Resources" flush>
+                <div className="divide-y">
+                    {[
+                        { href: "/docs", icon: BookOpen, label: "SDK documentation", hint: "Integration guides and custom events" },
+                        { href: "/docs", icon: Code, label: "API documentation", hint: "REST endpoints and payloads" },
+                    ].map((item) => (
+                        <Link
+                            key={item.label}
+                            href={item.href}
+                            target="_blank"
+                            className="group flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-muted/50"
+                        >
+                            <span className="flex min-w-0 items-center gap-3">
+                                <item.icon className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                                <span className="min-w-0">
+                                    <span className="block text-sm font-medium">{item.label}</span>
+                                    <span className="block truncate text-xs text-muted-foreground">{item.hint}</span>
+                                </span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                        </Link>
+                    ))}
                 </div>
-            </div>
+            </SectionCard>
         </div>
     );
 };

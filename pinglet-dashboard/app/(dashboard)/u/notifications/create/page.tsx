@@ -1,29 +1,29 @@
 "use client";
 
-import type React from "react";
-import { useLayoutEffect, useState, useRef } from "react";
-
-import { useForm } from "react-hook-form";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
+import {
+  ArrowLeft,
+  Bell,
+  Calendar,
+  Copy,
+  Globe,
+  ImageIcon,
+  Loader2,
+  Lock,
+  Monitor,
+  Plus,
+  Send,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -35,1284 +35,1014 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import {
-  Upload,
-  ImageIcon,
-  Video,
-  Music,
-  X,
-  Plus,
-  Calendar,
-  Eye,
-  ArrowLeft,
-  Loader2,
-  Play,
-  Volume2,
-} from "lucide-react";
-import Link from "next/link";
 import { useToast } from "@/hooks/use-toast";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { SectionCard } from "@/components/dashboard/section-card";
+import { FormSection, FormFooter } from "@/components/dashboard/form-section";
+import { cn } from "@/lib/utils";
+import { API } from "@/lib/api/handler";
+import type { AllProjectsResponse } from "@/lib/interfaces/project.interface";
+import { getCachedProjects, refreshProjectsCache } from "../../_lib/cache";
 
-interface AllWebsitesResponse {
-  id: string;
-  name: string;
-  domain: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
+/**
+ * Sends through API.sendProjectNotification (JWT-protected POST /api/v1/project/:id/send;
+ * the public /notifications/send endpoint requires the project secret key). With
+ * "Schedule for later" the same payload carries `scheduleAt` (ISO 8601) and the API
+ * queues a delayed job instead of sending now. The payload follows the send schema
+ * in pinglet-api/src/utils/validators/notfication-send.ts:
+ *  - type "0"  → in-page notification: { projectId, type, variant, body: { title, description, icon, url, media, buttons }, overrides }
+ *  - type "-1" → browser push:        { projectId, type, variant, data: { title, body, icon, image, data: { url }, actions, silent, requireInteraction } }
+ * There is no upload endpoint, so icons/media are referenced by URL.
+ */
 
-import { db } from "@/lib/db";
-import { AllProjectsResponse } from "@/lib/interfaces/project.interface";
+const httpUrl = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), "Enter a valid http(s) URL");
 
-const notificationSchema = z.object({
-  website: z.string().min(1, "Please select a website"),
-  project: z.string().min(1, "Please select a project"),
-  title: z
-    .string()
-    .min(1, "Title is required")
-    .max(100, "Title must be less than 100 characters"),
-  description: z
-    .string()
-    .min(1, "Description is required")
-    .max(300, "Description must be less than 300 characters"),
-  icon: z.any().optional(),
-  mediaType: z.enum(["none", "image", "video", "audio"]).default("none"),
-  mediaFile: z.any().optional(),
-  buttons: z
-    .array(
-      z.object({
-        text: z.string().min(1, "Button text is required"),
-        action: z.enum(["redirect", "alert", "custom"]),
-        value: z.string().min(1, "Action value is required"),
-      })
-    )
-    .max(2, "Maximum 2 buttons allowed"),
-  utmSource: z.string().optional(),
-  utmMedium: z.string().optional(),
-  utmCampaign: z.string().optional(),
-  scheduled: z.boolean().default(false),
-  scheduleDate: z.string().optional(),
-  scheduleTime: z.string().optional(),
-  priority: z.enum(["low", "normal", "high"]).default("normal"),
-  silent: z.boolean().default(false),
-  autoRemove: z.boolean().default(false),
+const buttonSchema = z.object({
+  text: z.string().trim().min(1, "Button text is required").max(30, "Keep it under 30 characters"),
+  action: z.enum(["redirect", "link", "close", "reload"]),
+  url: httpUrl.optional(),
 });
 
-type NotificationForm = z.infer<typeof notificationSchema>;
+const formSchema = z
+  .object({
+    website: z.string().optional(),
+    project: z.string().min(1, "Please select a project"),
+    type: z.enum(["0", "-1"]),
+    title: z.string().trim().min(3, "Title must be at least 3 characters").max(100, "Title must be less than 100 characters"),
+    description: z.string().trim().max(300, "Description must be less than 300 characters").optional(),
+    iconUrl: httpUrl.optional(),
+    clickUrl: httpUrl.optional(),
+    mediaType: z.enum(["none", "image", "video", "audio"]),
+    mediaUrl: httpUrl.optional(),
+    buttons: z.array(buttonSchema).max(3, "Maximum 3 buttons allowed"),
+    utmSource: z.string().trim().optional(),
+    utmMedium: z.string().trim().optional(),
+    utmCampaign: z.string().trim().optional(),
+    autoDismiss: z.boolean(),
+    silent: z.boolean(),
+    requireInteraction: z.boolean(),
+    scheduleEnabled: z.boolean(),
+    /** `datetime-local` value, in the browser's timezone */
+    scheduleAt: z.string().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.scheduleEnabled) {
+      const at = parseLocalDateTime(v.scheduleAt);
+      if (!at) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["scheduleAt"], message: "Pick a date and time" });
+      } else if (at.getTime() <= Date.now() + 60_000) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["scheduleAt"], message: "Pick a time at least a minute from now" });
+      } else if (at.getTime() - Date.now() > MAX_SCHEDULE_AHEAD_MS) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["scheduleAt"], message: "You can schedule up to 30 days ahead" });
+      }
+    }
+    if (v.mediaType !== "none" && !v.mediaUrl) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mediaUrl"], message: "Media URL is required" });
+    }
+    if (v.type === "0") {
+      v.buttons.forEach((b, i) => {
+        if ((b.action === "redirect" || b.action === "link") && !b.url) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["buttons", i, "url"], message: "A URL is required for this action" });
+        }
+      });
+    }
+    if (v.type === "-1") {
+      if (v.mediaType === "video" || v.mediaType === "audio") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mediaType"], message: "Browser push only supports images" });
+      }
+      if (v.buttons.length > 2) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["buttons"], message: "Browser push supports at most 2 actions" });
+      }
+      if (v.buttons.some((b) => b.action === "reload")) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["buttons"], message: "“Reload” isn't available for browser push" });
+      }
+    }
+  });
 
+type NotificationForm = z.infer<typeof formSchema>;
 
-interface UploadedFile {
-  file: File;
-  url: string;
-  uploading: boolean;
-  uploaded: boolean;
-  error?: string;
+const MAX_SCHEDULE_AHEAD_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** `YYYY-MM-DDTHH:mm` (datetime-local, interpreted in the browser's timezone) → Date. */
+function parseLocalDateTime(value: string | undefined): Date | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Date → `YYYY-MM-DDTHH:mm` in local time, for datetime-local min/max/default. */
+function toLocalInputValue(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const formatScheduled = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+function withUtm(url: string | undefined, v: NotificationForm) {
+  if (!url) return url;
+  const params: Record<string, string | undefined> = {
+    utm_source: v.utmSource,
+    utm_medium: v.utmMedium,
+    utm_campaign: v.utmCampaign,
+  };
+  if (!Object.values(params).some(Boolean)) return url;
+  try {
+    const u = new URL(url);
+    for (const [k, val] of Object.entries(params)) if (val) u.searchParams.set(k, val);
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+function buildPayload(v: NotificationForm, project: AllProjectsResponse) {
+  const clickUrl = withUtm(v.clickUrl || undefined, v);
+  const icon = v.iconUrl || undefined;
+  const description = v.description || undefined;
+
+  if (v.type === "-1") {
+    const data: Record<string, any> = {
+      title: v.title,
+      ...(description && { body: description }),
+      ...(icon && { icon }),
+      ...(v.mediaType === "image" && v.mediaUrl && { image: v.mediaUrl }),
+      ...(clickUrl && { data: { url: clickUrl } }),
+      ...(v.silent && { silent: true }),
+      ...(v.requireInteraction && { requireInteraction: true }),
+    };
+    if (v.buttons.length > 0) {
+      data.actions = v.buttons.map((b) => ({
+        action: b.action === "close" ? "dismiss" : "view",
+        title: b.text,
+      }));
+    }
+    return { projectId: project.unique_id, type: "-1" as const, variant: "default", data };
+  }
+
+  const body: Record<string, any> = {
+    title: v.title,
+    ...(description && { description }),
+    ...(icon && { icon }),
+    ...(clickUrl && { url: clickUrl }),
+  };
+  if (v.mediaType !== "none" && v.mediaUrl) {
+    body.media = { type: v.mediaType, src: v.mediaUrl };
+  }
+  if (v.buttons.length > 0) {
+    body.buttons = v.buttons.map((b) =>
+      b.action === "redirect" || b.action === "link"
+        ? { text: b.text, action: b.action, src: withUtm(b.url, v) }
+        : { text: b.text, action: b.action },
+    );
+  }
+  return {
+    projectId: project.unique_id,
+    type: "0" as const,
+    variant: "default",
+    body,
+    ...(v.autoDismiss ? { overrides: { auto_dismiss: true } } : {}),
+  };
+}
+
+/** Turns a zod `error.format()` tree from the API into a short readable list. */
+function flattenApiErrors(tree: any, path: string[] = [], out: string[] = []): string[] {
+  if (!tree || typeof tree !== "object") return out;
+  if (Array.isArray(tree._errors) && tree._errors.length) {
+    out.push(`${path.length ? path.join(".") + ": " : ""}${tree._errors.join(", ")}`);
+  }
+  for (const [k, v] of Object.entries(tree)) if (k !== "_errors") flattenApiErrors(v, [...path, k], out);
+  return out;
 }
 
 export default function CreateNotificationPage() {
-  const [selectedButtons, setSelectedButtons] = useState<
-    Array<{ text: string; action: string; value: string }>
-  >([]);
-  const [previewData, setPreviewData] = useState<any>(null);
-  const [websites, setWebsites] = useState<AllWebsitesResponse[]>([]);
-  const [projects, setProjects] = useState< AllProjectsResponse[]>([]);
-  const [iconFile, setIconFile] = useState<UploadedFile | null>(null);
-  const [mediaFile, setMediaFile] = useState<UploadedFile | null>(null);
-
-  const iconInputRef = useRef<HTMLInputElement>(null);
-  const mediaInputRef = useRef<HTMLInputElement>(null);
-
+  const router = useRouter();
   const { toast } = useToast();
+  const [projects, setProjects] = useState<AllProjectsResponse[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [showPayload, setShowPayload] = useState(false);
 
   const form = useForm<NotificationForm>({
-    resolver: zodResolver(notificationSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       website: "",
       project: "",
+      type: "0",
       title: "",
       description: "",
+      iconUrl: "",
+      clickUrl: "",
       mediaType: "none",
+      mediaUrl: "",
       buttons: [],
-      priority: "normal",
-      scheduled: false,
+      utmSource: "",
+      utmMedium: "",
+      utmCampaign: "",
+      autoDismiss: false,
       silent: false,
-      autoRemove: false,
+      requireInteraction: false,
+      scheduleEnabled: false,
+      scheduleAt: "",
     },
   });
+  const { fields: buttonFields, append, remove } = useFieldArray({ control: form.control, name: "buttons" });
 
-  const watchedValues = form.watch();
-  const selectedWebsite = websites.find((w) => w.id === watchedValues.website);
-  const availableProjects = projects.filter(
-    (p) => p.website.id === +watchedValues.website
-  );
-
-  // File validation
-  const validateFile = (file: File, type: "icon" | "media") => {
-    const maxSizes = {
-      icon: 100 * 1024, // 100KB
-      image: 5 * 1024 * 1024, // 5MB
-      video: 50 * 1024 * 1024, // 50MB
-      audio: 10 * 1024 * 1024, // 10MB
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const cached = await getCachedProjects();
+      if (!cancelled && cached.length) {
+        setProjects(cached);
+        setProjectsLoading(false);
+      }
+      const fresh = await refreshProjectsCache();
+      if (!cancelled) {
+        if (fresh) setProjects(fresh);
+        setProjectsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
     };
-
-    const allowedTypes = {
-      icon: ["image/jpeg", "image/png", "image/gif", "image/webp"],
-      image: ["image/jpeg", "image/png", "image/gif", "image/webp"],
-      video: ["video/mp4", "video/webm", "video/ogg"],
-      audio: [
-        "audio/mp3",
-        "audio/wav",
-        "audio/ogg",
-        "audio/m4a",
-        "audio/aac",
-        "audio/mpeg",
-      ],
-    };
-
-    if (type === "icon") {
-      if (file.size > maxSizes.icon) {
-        return "Icon file size must be less than 100KB";
-      }
-      if (!allowedTypes.icon.includes(file.type)) {
-        return "Icon must be an image file (JPEG, PNG, GIF, WebP)";
-      }
-    } else {
-      const mediaType = watchedValues.mediaType;
-      if (mediaType === "image") {
-        if (file.size > maxSizes.image) {
-          return "Image file size must be less than 5MB";
-        }
-        if (!allowedTypes.image.includes(file.type)) {
-          return "Please select a valid image file";
-        }
-      } else if (mediaType === "video") {
-        if (file.size > maxSizes.video) {
-          return "Video file size must be less than 50MB";
-        }
-        if (!allowedTypes.video.includes(file.type)) {
-          return "Please select a valid video file";
-        }
-      } else if (mediaType === "audio") {
-        if (file.size > maxSizes.audio) {
-          return "Audio file size must be less than 10MB";
-        }
-        if (!allowedTypes.audio.includes(file.type)) {
-          return "Please select a valid audio file";
-        }
-      }
-    }
-    return null;
-  };
-
-  // Upload file to server
-  const uploadFile = async (
-    file: File,
-    type: "icon" | "media"
-  ): Promise<string> => {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("type", type);
-
-    const response = await fetch("/api/upload", {
-      method: "POST",
-      body: formData,
-    });
-
-    if (!response.ok) {
-      throw new Error("Upload failed");
-    }
-
-    const data = await response.json();
-    return data.url;
-  };
-
-  // Handle icon file selection
-  const handleIconSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const error = validateFile(file, "icon");
-    if (error) {
-      toast({
-        title: "Invalid file",
-        description: error,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    setIconFile({
-      file,
-      url,
-      uploading: false,
-      uploaded: false,
-    });
-  };
-
-  // Handle media file selection
-  const handleMediaSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const error = validateFile(file, "media");
-    if (error) {
-      toast({
-        title: "Invalid file",
-        description: error,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    setMediaFile({
-      file,
-      url,
-      uploading: false,
-      uploaded: false,
-    });
-  };
-
-  // Upload icon
-  const handleIconUpload = async () => {
-    if (!iconFile) return;
-
-    setIconFile((prev) =>
-      prev ? { ...prev, uploading: true, error: undefined } : null
-    );
-
-    try {
-      const uploadedUrl = await uploadFile(iconFile.file, "icon");
-      setIconFile((prev) =>
-        prev
-          ? {
-            ...prev,
-            uploading: false,
-            uploaded: true,
-            url: uploadedUrl,
-          }
-          : null
-      );
-      form.setValue("icon", uploadedUrl);
-      toast({
-        title: "Success",
-        description: "Icon uploaded successfully",
-      });
-    } catch (error) {
-      setIconFile((prev) =>
-        prev
-          ? {
-            ...prev,
-            uploading: false,
-            error: "Upload failed",
-          }
-          : null
-      );
-      toast({
-        title: "Upload failed",
-        description: "Failed to upload icon. Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  // Upload media
-  const handleMediaUpload = async () => {
-    if (!mediaFile) return;
-
-    setMediaFile((prev) =>
-      prev ? { ...prev, uploading: true, error: undefined } : null
-    );
-
-    try {
-      const uploadedUrl = await uploadFile(mediaFile.file, "media");
-      setMediaFile((prev) =>
-        prev
-          ? {
-            ...prev,
-            uploading: false,
-            uploaded: true,
-            url: uploadedUrl,
-          }
-          : null
-      );
-      form.setValue("mediaFile", uploadedUrl);
-      toast({
-        title: "Success",
-        description: "Media uploaded successfully",
-      });
-    } catch (error) {
-      setMediaFile((prev) =>
-        prev
-          ? {
-            ...prev,
-            uploading: false,
-            error: "Upload failed",
-          }
-          : null
-      );
-      toast({
-        title: "Upload failed",
-        description: "Failed to upload media. Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  // Remove icon
-  const removeIcon = () => {
-    if (iconFile) {
-      URL.revokeObjectURL(iconFile.url);
-    }
-    setIconFile(null);
-    form.setValue("icon", undefined);
-    if (iconInputRef.current) {
-      iconInputRef.current.value = "";
-    }
-  };
-
-  // Remove media
-  const removeMedia = () => {
-    if (mediaFile) {
-      URL.revokeObjectURL(mediaFile.url);
-    }
-    setMediaFile(null);
-    form.setValue("mediaFile", undefined);
-    if (mediaInputRef.current) {
-      mediaInputRef.current.value = "";
-    }
-  };
-
-  // Get accepted file types for media input
-  const getAcceptedTypes = () => {
-    switch (watchedValues.mediaType) {
-      case "image":
-        return "image/jpeg,image/png,image/gif,image/webp";
-      case "video":
-        return "video/mp4,video/webm,video/ogg";
-      case "audio":
-        return "audio/mp3,audio/wav,audio/ogg,audio/m4a,audio/aac,audio/mpeg";
-      default:
-        return "";
-    }
-  };
-
-  // Clear media when type changes
-  const handleMediaTypeChange = (value: string) => {
-    if (value === "none" && mediaFile) {
-      removeMedia();
-    }
-    form.setValue("mediaType", value as any);
-  };
-
-  const addButton = () => {
-    if (selectedButtons.length < 2) {
-      setSelectedButtons([
-        ...selectedButtons,
-        { text: "", action: "redirect", value: "" },
-      ]);
-    }
-  };
-
-  const removeButton = (index: number) => {
-    const newButtons = selectedButtons.filter((_, i) => i !== index);
-    setSelectedButtons(newButtons);
-    form.setValue("buttons", newButtons);
-  };
-
-  const updateButton = (index: number, field: string, value: string) => {
-    const newButtons = [...selectedButtons];
-    newButtons[index] = { ...newButtons[index], [field]: value };
-    setSelectedButtons(newButtons);
-    form.setValue("buttons", newButtons);
-  };
-
-  const onSubmit = async (data: NotificationForm) => {
-    try {
-      // Check if files need to be uploaded
-      if (iconFile && !iconFile.uploaded) {
-        toast({
-          title: "Upload required",
-          description: "Please upload the icon before submitting.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      if (mediaFile && !mediaFile.uploaded) {
-        toast({
-          title: "Upload required",
-          description: "Please upload the media file before submitting.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      toast({
-        title: "Notification created",
-        description: "Your notification has been created successfully.",
-      });
-      // Redirect to notifications list
-      window.location.href = "/notifications";
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to create notification. Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const updatePreview = () => {
-    const values = form.getValues();
-    setPreviewData({
-      title: values.title || "Notification Title",
-      description:
-        values.description || "Notification description will appear here",
-      buttons: selectedButtons.filter((b) => b.text.trim() !== ""),
-      icon: iconFile?.url || "/placeholder.svg?height=64&width=64",
-    });
-  };
-
-  useLayoutEffect(() => {
-    db.getAllItems("websites").then((response) => {
-      if (response.length > 0) {
-        setWebsites(response as any);
-      }
-    });
-    db.getAllItems("projects").then((response) => {
-      if (response.length > 0) {
-        setProjects(response as any);
-      }
-    })
   }, []);
 
+  const values = form.watch();
+  const isPush = values.type === "-1";
+  const maxButtons = isPush ? 2 : 3;
+  const isScheduled = values.scheduleEnabled;
+  const timeZone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return "local time";
+    }
+  }, []);
+  // Recomputed per render so the picker's bounds track the clock.
+  const scheduleMin = toLocalInputValue(new Date(Date.now() + 2 * 60_000));
+  const scheduleMax = toLocalInputValue(new Date(Date.now() + MAX_SCHEDULE_AHEAD_MS - 60_000));
+
+  // Websites are derived from the project rows (website_id / website_name / website_domain).
+  const websites = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; domain: string }>();
+    for (const p of projects) {
+      const id = p.website_id != null ? String(p.website_id) : p.website_domain;
+      if (id && !map.has(id)) map.set(id, { id, name: p.website_name || p.website_domain, domain: p.website_domain });
+    }
+    return Array.from(map.values());
+  }, [projects]);
+
+  const availableProjects = useMemo(
+    () =>
+      values.website
+        ? projects.filter((p) => (p.website_id != null ? String(p.website_id) : p.website_domain) === values.website)
+        : projects,
+    [projects, values.website],
+  );
+  const selectedProject = projects.find((p) => String(p.id) === values.project);
+
+  const payloadPreview = useMemo(() => {
+    if (!selectedProject) return null;
+    try {
+      return buildPayload(values, selectedProject);
+    } catch {
+      return null;
+    }
+  }, [values, selectedProject]);
+
+  const onSubmit = async (v: NotificationForm) => {
+    const project = projects.find((p) => String(p.id) === v.project);
+    if (!project) {
+      toast({ title: "Select a project", variant: "destructive" });
+      return;
+    }
+    setSending(true);
+    try {
+      const scheduleDate = v.scheduleEnabled ? parseLocalDateTime(v.scheduleAt) : null;
+      if (v.scheduleEnabled && !scheduleDate) throw new Error("Pick a date and time");
+      const payload = buildPayload(v, project);
+      const { data } = await API.sendProjectNotification(
+        scheduleDate ? { ...payload, scheduleAt: scheduleDate.toISOString() } : payload,
+      );
+      if (!data?.success) throw Object.assign(new Error(data?.message || "Failed to send"), { details: data?.result });
+      if (scheduleDate) {
+        const at = typeof data.result?.scheduleAt === "string" ? data.result.scheduleAt : scheduleDate.toISOString();
+        toast({
+          title: `Scheduled for ${formatScheduled(at)}`,
+          description: `${project.name} · ${isPush ? "browser push" : "in-page"}. You can cancel it from the Scheduled tab.`,
+        });
+        router.push("/u/notifications?tab=scheduled");
+        return;
+      }
+      toast({
+        title: "Notification sent",
+        description: isPush
+          ? `Queued for ${project.name}'s push subscribers.`
+          : `Delivered to visitors currently on ${project.website_domain || project.name}.`,
+      });
+      router.push("/u/notifications");
+    } catch (err: any) {
+      const res = err?.response?.data ?? {};
+      const details = flattenApiErrors(res.result ?? err?.details).slice(0, 4);
+      toast({
+        title: res.message || err?.message || "Failed to send notification",
+        description: details.length ? details.join(" · ") : undefined,
+        variant: "destructive",
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const copyPayload = async () => {
+    if (!payloadPreview) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(payloadPreview, null, 2));
+      toast({ title: "Payload copied" });
+    } catch {
+      toast({ title: "Copy failed", variant: "destructive" });
+    }
+  };
+
+  const iconSrc = values.iconUrl && /^https?:\/\//i.test(values.iconUrl) ? values.iconUrl : null;
+  const imageSrc = values.mediaType === "image" && values.mediaUrl && /^https?:\/\//i.test(values.mediaUrl) ? values.mediaUrl : null;
+  const previewDomain = selectedProject?.website_domain || "your-site.com";
+  const previewTitle = values.title || "Notification title";
+  const previewBody = values.description || "Notification description will appear here";
+
   return (
-    <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
-      <div className="flex justify-between space-x-4">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">
-            Create Notification
-          </h2>
-          <p className="text-muted-foreground">
-            Create a new push notification for your users
-          </p>
-        </div>
-        <Button variant="ghost" size="sm" asChild>
-          <Link href="/u/notifications">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Notifications
-          </Link>
-        </Button>
+    <div className="flex flex-col gap-6 animate-fade-up">
+      <div className="space-y-4">
+        <Link href="/u/notifications" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" />
+          Notifications
+        </Link>
+        <PageHeader
+          eyebrow="Compose"
+          title="Create notification"
+          description="Send an in-page or browser push notification to a project."
+        />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Form */}
-        <div className="lg:col-span-2 space-y-6">
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              {/* Basic Information */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Basic Information</CardTitle>
-                  <CardDescription>
-                    Configure the basic details of your notification
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <FormField
-                      control={form.control}
-                      name="website"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Website</FormLabel>
-                          <Select
-                            onValueChange={field.onChange}
-                            defaultValue={field.value}
-                          >
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select website" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {websites.map((website) => (
-                                <SelectItem key={website.id} value={website.id}>
-                                  {website.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="project"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Project</FormLabel>
-                          <Select
-                            onValueChange={field.onChange}
-                            defaultValue={field.value}
-                            disabled={!watchedValues.website}
-                          >
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select project" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {availableProjects.map((project) => (
-                                <SelectItem key={project.id} value={project.id}>
-                                  {project.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                  <FormField
-                    control={form.control}
-                    name="title"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Title</FormLabel>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-8">
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="min-w-0 space-y-8">
+            {/* Target */}
+            <FormSection title="Target" description="Choose where and how the notification is delivered.">
+              <div className="grid gap-4 md:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="website"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Website</FormLabel>
+                      <Select
+                        value={field.value || "all"}
+                        onValueChange={(v) => {
+                          field.onChange(v === "all" ? "" : v);
+                          form.setValue("project", "");
+                        }}
+                      >
                         <FormControl>
-                          <Input
-                            placeholder="Enter notification title"
-                            {...field}
-                            onChange={(e) => {
-                              field.onChange(e);
-                              updatePreview();
-                            }}
-                          />
+                          <SelectTrigger>
+                            <SelectValue placeholder="All websites" />
+                          </SelectTrigger>
                         </FormControl>
-                        <FormDescription>
-                          {field.value?.length || 0}/100 characters
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="description"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Description</FormLabel>
-                        <FormControl>
-                          <Textarea
-                            placeholder="Enter notification description"
-                            className="resize-none"
-                            rows={3}
-                            {...field}
-                            onChange={(e) => {
-                              field.onChange(e);
-                              updatePreview();
-                            }}
-                          />
-                        </FormControl>
-                        <FormDescription>
-                          {field.value?.length || 0}/300 characters
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </CardContent>
-              </Card>
-
-              {/* Media & Icon */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Media & Icon</CardTitle>
-                  <CardDescription>
-                    Add an icon and optional media to your notification
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div>
-                    <Label>Icon/Logo</Label>
-                    <div className="mt-2 flex items-center gap-4">
-                      <div className="w-16 h-16 border-2 border-dashed border-muted-foreground/25 rounded-lg flex items-center justify-center overflow-hidden">
-                        {iconFile ? (
-                          <img
-                            src={iconFile.url || "/placeholder.svg"}
-                            alt="Icon preview"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <Upload className="h-6 w-6 text-muted-foreground" />
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            type="button"
-                            onClick={() => iconInputRef.current?.click()}
-                            disabled={iconFile?.uploading}
-                          >
-                            {iconFile ? "Change Icon" : "Select Icon"}
-                          </Button>
-                          {iconFile && !iconFile.uploaded && (
-                            <Button
-                              size="sm"
-                              type="button"
-                              onClick={handleIconUpload}
-                              disabled={iconFile.uploading}
-                            >
-                              {iconFile.uploading ? (
-                                <>
-                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                  Uploading...
-                                </>
-                              ) : (
-                                "Upload"
-                              )}
-                            </Button>
-                          )}
-                          {iconFile && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              type="button"
-                              onClick={removeIcon}
-                            >
-                              <X className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Max 100KB, square preferred (JPEG, PNG, GIF, WebP)
-                        </p>
-                        {iconFile?.uploaded && (
-                          <p className="text-xs text-green-600 mt-1">
-                            ✓ Uploaded successfully
-                          </p>
-                        )}
-                        {iconFile?.error && (
-                          <p className="text-xs text-red-600 mt-1">
-                            {iconFile.error}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <input
-                      ref={iconInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/gif,image/webp"
-                      onChange={handleIconSelect}
-                      className="hidden"
-                    />
-                  </div>
-
-                  <FormField
-                    control={form.control}
-                    name="mediaType"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Media Type</FormLabel>
-                        <Select
-                          onValueChange={handleMediaTypeChange}
-                          defaultValue={field.value}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="none">No Media</SelectItem>
-                            <SelectItem value="image">Image</SelectItem>
-                            <SelectItem value="video">Video</SelectItem>
-                            <SelectItem value="audio">Audio</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  {watchedValues.mediaType !== "none" && (
-                    <div>
-                      <Label>Media File</Label>
-                      <div className="mt-2 border-2 border-dashed border-muted-foreground/25 rounded-lg p-6">
-                        {mediaFile ? (
-                          <div className="space-y-4">
-                            {/* File Preview */}
-                            <div className="flex items-center gap-4">
-                              <div className="w-16 h-16 border rounded-lg flex items-center justify-center overflow-hidden bg-muted">
-                                {watchedValues.mediaType === "image" && (
-                                  <img
-                                    src={mediaFile.url || "/placeholder.svg"}
-                                    alt="Media preview"
-                                    className="w-full h-full object-cover"
-                                  />
-                                )}
-                                {watchedValues.mediaType === "video" && (
-                                  <div className="relative w-full h-full">
-                                    <video
-                                      src={mediaFile.url}
-                                      className="w-full h-full object-cover"
-                                    />
-                                    <Play className="absolute inset-0 m-auto h-6 w-6 text-white" />
-                                  </div>
-                                )}
-                                {watchedValues.mediaType === "audio" && (
-                                  <Volume2 className="h-8 w-8 text-muted-foreground" />
-                                )}
-                              </div>
-                              <div className="flex-1">
-                                <p className="text-sm font-medium">
-                                  {mediaFile.file.name}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {(mediaFile.file.size / 1024 / 1024).toFixed(
-                                    2
-                                  )}{" "}
-                                  MB
-                                </p>
-                                {mediaFile.uploaded && (
-                                  <p className="text-xs text-green-600">
-                                    ✓ Uploaded successfully
-                                  </p>
-                                )}
-                                {mediaFile.error && (
-                                  <p className="text-xs text-red-600">
-                                    {mediaFile.error}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Action Buttons */}
-                            <div className="flex gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                type="button"
-                                onClick={() => mediaInputRef.current?.click()}
-                                disabled={mediaFile.uploading}
-                              >
-                                Change File
-                              </Button>
-                              {!mediaFile.uploaded && (
-                                <Button
-                                  size="sm"
-                                  type="button"
-                                  onClick={handleMediaUpload}
-                                  disabled={mediaFile.uploading}
-                                >
-                                  {mediaFile.uploading ? (
-                                    <>
-                                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                      Uploading...
-                                    </>
-                                  ) : (
-                                    "Upload"
-                                  )}
-                                </Button>
-                              )}
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                type="button"
-                                onClick={removeMedia}
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center">
-                            <div className="flex flex-col items-center gap-2">
-                              {watchedValues.mediaType === "image" && (
-                                <ImageIcon className="h-8 w-8 text-muted-foreground" />
-                              )}
-                              {watchedValues.mediaType === "video" && (
-                                <Video className="h-8 w-8 text-muted-foreground" />
-                              )}
-                              {watchedValues.mediaType === "audio" && (
-                                <Music className="h-8 w-8 text-muted-foreground" />
-                              )}
-                              <div>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  type="button"
-                                  onClick={() => mediaInputRef.current?.click()}
-                                >
-                                  Select {watchedValues.mediaType}
-                                </Button>
-                                <p className="text-xs text-muted-foreground mt-1">
-                                  Drag and drop or click to upload
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {watchedValues.mediaType === "image" &&
-                                    "Max 5MB (JPEG, PNG, GIF, WebP)"}
-                                  {watchedValues.mediaType === "video" &&
-                                    "Max 50MB (MP4, WebM, OGG)"}
-                                  {watchedValues.mediaType === "audio" &&
-                                    "Max 10MB (MP3, WAV, OGG, M4A)"}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <input
-                        ref={mediaInputRef}
-                        type="file"
-                        accept={getAcceptedTypes()}
-                        onChange={handleMediaSelect}
-                        className="hidden"
-                      />
-                    </div>
+                        <SelectContent>
+                          <SelectItem value="all">All websites</SelectItem>
+                          {websites.map((w) => (
+                            <SelectItem key={w.id} value={w.id}>
+                              {w.name} <span className="text-muted-foreground">({w.domain})</span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
                   )}
-                </CardContent>
-              </Card>
+                />
+                <FormField
+                  control={form.control}
+                  name="project"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Project</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={projectsLoading ? "Loading projects..." : "Select project"} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {availableProjects.length === 0 && (
+                            <div className="px-2 py-3 text-center text-sm text-muted-foreground">
+                              {projectsLoading ? "Loading..." : "No projects found"}
+                            </div>
+                          )}
+                          {availableProjects.map((p) => (
+                            <SelectItem key={p.id} value={String(p.id)} disabled={!p.is_active}>
+                              {p.name}
+                              {!p.is_active && " (inactive)"}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {selectedProject && (
+                        <FormDescription>
+                          <span className="numeric">{(Number(selectedProject.subscriptions) || 0).toLocaleString()}</span> push subscribers
+                        </FormDescription>
+                      )}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
 
-              {/* Action Buttons */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Action Buttons</CardTitle>
-                  <CardDescription>
-                    Add up to 2 action buttons to your notification
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {selectedButtons.map((button, index) => (
-                    <div
-                      key={index}
-                      className="border rounded-lg p-4 space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <Label>Button {index + 1}</Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => removeButton(index)}
-                        >
+              <FormField
+                control={form.control}
+                name="type"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Delivery</FormLabel>
+                    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Delivery type">
+                      {[
+                        { value: "0", title: "In-page notification", desc: "Shown to visitors currently on your site (via the Pinglet SDK)", icon: Monitor },
+                        { value: "-1", title: "Browser push", desc: "Sent to subscribed browsers, even when the site is closed", icon: Bell },
+                      ].map((opt) => {
+                        const selected = field.value === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => field.onChange(opt.value)}
+                            className={cn(
+                              "flex items-start gap-3 rounded-lg border p-3 text-left transition-colors",
+                              selected ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "hover:border-primary/40 hover:bg-muted/40",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                                selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              <opt.icon className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium">{opt.title}</p>
+                              <p className="text-xs text-muted-foreground">{opt.desc}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </FormSection>
+
+            {/* Content */}
+            <FormSection title="Content" description="What your users will see.">
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="flex items-center justify-between">
+                      <FormLabel>Title</FormLabel>
+                      <span className="numeric text-xs text-muted-foreground">{field.value.length}/100</span>
+                    </div>
+                    <FormControl>
+                      <Input placeholder="Flash sale starts now" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="flex items-center justify-between">
+                      <FormLabel>Description</FormLabel>
+                      <span className="numeric text-xs text-muted-foreground">{(field.value ?? "").length}/300</span>
+                    </div>
+                    <FormControl>
+                      <Textarea placeholder="Get 30% off everything for the next 2 hours." className="min-h-[90px]" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="grid gap-4 md:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="iconUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Icon URL</FormLabel>
+                      <FormControl>
+                        <Input type="url" placeholder="https://example.com/icon.png" {...field} />
+                      </FormControl>
+                      <FormDescription>Square image, ideally 192×192</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="clickUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Click URL</FormLabel>
+                      <FormControl>
+                        <Input type="url" placeholder="https://example.com/sale" {...field} />
+                      </FormControl>
+                      <FormDescription>Opened when the notification is clicked</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </FormSection>
+
+            {/* Media */}
+            <FormSection
+              title="Media"
+              description={isPush ? "Browser push supports a large image." : "Attach an image, video or audio clip (video/audio need a Professional plan)."}
+            >
+              <div className="grid gap-4 md:grid-cols-3">
+                <FormField
+                  control={form.control}
+                  name="mediaType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Type</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="none">None</SelectItem>
+                          <SelectItem value="image">Image</SelectItem>
+                          <SelectItem value="video" disabled={isPush}>Video</SelectItem>
+                          <SelectItem value="audio" disabled={isPush}>Audio</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {values.mediaType !== "none" && (
+                  <FormField
+                    control={form.control}
+                    name="mediaUrl"
+                    render={({ field }) => (
+                      <FormItem className="md:col-span-2">
+                        <FormLabel>Media URL</FormLabel>
+                        <FormControl>
+                          <Input type="url" placeholder={`https://example.com/media.${values.mediaType === "image" ? "jpg" : values.mediaType === "video" ? "mp4" : "mp3"}`} {...field} />
+                        </FormControl>
+                        <FormDescription>Must be a publicly reachable http(s) URL</FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
+            </FormSection>
+
+            {/* Buttons */}
+            <FormSection title="Action buttons" description={`Up to ${maxButtons} buttons. Without buttons the whole notification uses the click URL.`}>
+              {buttonFields.length === 0 && (
+                <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                  No buttons yet.
+                </div>
+              )}
+              {buttonFields.length > 0 && (
+                <div className="space-y-3">
+                  {buttonFields.map((bf, index) => {
+                    const action = values.buttons?.[index]?.action;
+                    return (
+                      <div key={bf.id} className="grid items-start gap-3 rounded-lg border bg-muted/20 p-3 md:grid-cols-[1fr_160px_1.4fr_auto]">
+                        <FormField
+                          control={form.control}
+                          name={`buttons.${index}.text`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="sr-only">Button {index + 1} text</FormLabel>
+                              <FormControl>
+                                <Input placeholder="Button text" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name={`buttons.${index}.action`}
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="sr-only">Button {index + 1} action</FormLabel>
+                              <Select value={field.value} onValueChange={field.onChange}>
+                                <FormControl>
+                                  <SelectTrigger>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="redirect">{isPush ? "Open URL" : "Redirect"}</SelectItem>
+                                  {!isPush && <SelectItem value="link">Open in new tab</SelectItem>}
+                                  <SelectItem value="close">{isPush ? "Dismiss" : "Close"}</SelectItem>
+                                  {!isPush && <SelectItem value="reload">Reload page</SelectItem>}
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        {(action === "redirect" || action === "link") && !isPush ? (
+                          <FormField
+                            control={form.control}
+                            name={`buttons.${index}.url`}
+                            render={({ field }) => (
+                              <FormItem>
+                                <FormLabel className="sr-only">Button {index + 1} URL</FormLabel>
+                                <FormControl>
+                                  <Input type="url" placeholder="https://example.com" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        ) : (
+                          <p className="pt-2.5 text-xs text-muted-foreground">
+                            {isPush && action === "redirect" ? "Opens the click URL" : "No URL needed"}
+                          </p>
+                        )}
+                        <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} aria-label={`Remove button ${index + 1}`}>
                           <X className="h-4 w-4" />
                         </Button>
                       </div>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <div>
-                          <Label className="text-xs">Button Text</Label>
-                          <Input
-                            placeholder="Button text"
-                            value={button.text}
-                            onChange={(e) =>
-                              updateButton(index, "text", e.target.value)
-                            }
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs">Action Type</Label>
-                          <Select
-                            value={button.action}
-                            onValueChange={(value) =>
-                              updateButton(index, "action", value)
-                            }
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="redirect">Redirect</SelectItem>
-                              <SelectItem value="alert">Alert</SelectItem>
-                              <SelectItem value="custom">Custom JS</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div>
-                          <Label className="text-xs">
-                            {button.action === "redirect"
-                              ? "URL"
-                              : button.action === "alert"
-                                ? "Message"
-                                : "JavaScript"}
-                          </Label>
-                          <Input
-                            placeholder={
-                              button.action === "redirect"
-                                ? "https://example.com"
-                                : button.action === "alert"
-                                  ? "Alert message"
-                                  : "console.log('clicked')"
-                            }
-                            value={button.value}
-                            onChange={(e) =>
-                              updateButton(index, "value", e.target.value)
-                            }
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {selectedButtons.length < 2 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={addButton}
-                      className="w-full bg-transparent"
-                    >
-                      <Plus className="mr-2 h-4 w-4" />
-                      Add Button
-                    </Button>
-                  )}
-                </CardContent>
-              </Card>
+                    );
+                  })}
+                </div>
+              )}
+              {form.formState.errors.buttons?.message && (
+                <p className="text-sm font-medium text-destructive">{form.formState.errors.buttons.message}</p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  {isPush
+                    ? <>Push actions can&apos;t carry their own URL — &quot;Open URL&quot; uses the click URL above.</>
+                    : <span className="numeric">{buttonFields.length}/{maxButtons} buttons</span>}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={buttonFields.length >= maxButtons}
+                  onClick={() => append({ text: "", action: "redirect", url: "" })}
+                >
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  Add button
+                </Button>
+              </div>
+            </FormSection>
 
-              {/* UTM Parameters */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>UTM Parameters</CardTitle>
-                  <CardDescription>
-                    Track your notification performance with UTM parameters
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <FormField
-                      control={form.control}
-                      name="utmSource"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>UTM Source</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g., newsletter" {...field} />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="utmMedium"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>UTM Medium</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g., push" {...field} />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="utmCampaign"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>UTM Campaign</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g., spring_sale" {...field} />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Schedule & Settings */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Schedule & Settings</CardTitle>
-                  <CardDescription>
-                    Configure when and how your notification will be sent
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
+            {/* Tracking & behaviour */}
+            <FormSection title="Tracking & behaviour" description="UTM parameters are appended to the click URL and redirect buttons.">
+              <div className="grid gap-4 md:grid-cols-3">
+                {(["utmSource", "utmMedium", "utmCampaign"] as const).map((name) => (
                   <FormField
+                    key={name}
                     control={form.control}
-                    name="scheduled"
+                    name={name}
                     render={({ field }) => (
-                      <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                        <div className="space-y-0.5">
-                          <FormLabel className="text-base">
-                            Schedule Notification
-                          </FormLabel>
-                          <FormDescription>
-                            Send this notification at a specific date and time
-                          </FormDescription>
-                        </div>
+                      <FormItem>
+                        <FormLabel>{name === "utmSource" ? "UTM source" : name === "utmMedium" ? "UTM medium" : "UTM campaign"}</FormLabel>
                         <FormControl>
-                          <Switch
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
+                          <Input className="font-mono text-xs" placeholder={name === "utmSource" ? "pinglet" : name === "utmMedium" ? "notification" : "summer_sale"} {...field} />
                         </FormControl>
                       </FormItem>
                     )}
                   />
-
-                  {watchedValues.scheduled && (
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <FormField
-                        control={form.control}
-                        name="scheduleDate"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Date</FormLabel>
-                            <FormControl>
-                              <Input type="date" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="scheduleTime"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Time</FormLabel>
-                            <FormControl>
-                              <Input type="time" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-                  )}
-
+                ))}
+              </div>
+              {isPush ? (
+                <div className="grid gap-3 md:grid-cols-2">
                   <FormField
                     control={form.control}
-                    name="priority"
+                    name="silent"
                     render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Priority</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          defaultValue={field.value}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="low">Low</SelectItem>
-                            <SelectItem value="normal">Normal</SelectItem>
-                            <SelectItem value="high">High</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
+                      <FormItem className="flex items-center justify-between gap-3 space-y-0 rounded-lg border p-3">
+                        <div className="space-y-0.5">
+                          <FormLabel>Silent</FormLabel>
+                          <FormDescription>No sound or vibration</FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
                       </FormItem>
                     )}
                   />
-
-                  <div className="space-y-4">
-                    <FormField
-                      control={form.control}
-                      name="silent"
-                      render={({ field }) => (
-                        <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                          <div className="space-y-0.5">
-                            <FormLabel className="text-base">
-                              Silent Notification
-                            </FormLabel>
-                            <FormDescription>
-                              Send without sound or vibration
-                            </FormDescription>
-                          </div>
-                          <FormControl>
-                            <Switch
-                              checked={field.value}
-                              onCheckedChange={field.onChange}
-                            />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="autoRemove"
-                      render={({ field }) => (
-                        <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                          <div className="space-y-0.5">
-                            <FormLabel className="text-base">
-                              Auto Remove
-                            </FormLabel>
-                            <FormDescription>
-                              Automatically remove notification after
-                              interaction
-                            </FormDescription>
-                          </div>
-                          <FormControl>
-                            <Switch
-                              checked={field.value}
-                              onCheckedChange={field.onChange}
-                            />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Submit Buttons */}
-              <div className="flex items-center justify-end space-x-2">
-                <Button type="button" variant="outline">
-                  Save as Draft
-                </Button>
-                <Button type="submit">
-                  {watchedValues.scheduled
-                    ? "Schedule Notification"
-                    : "Send Now"}
-                </Button>
-              </div>
-            </form>
-          </Form>
-        </div>
-
-        {/* Live Preview */}
-        <div className="space-y-4">
-          <Card className="sticky top-4">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Eye className="h-4 w-4" />
-                Live Preview
-              </CardTitle>
-              <CardDescription>
-                See how your notification will appear
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {/* Desktop Preview */}
-                <div>
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    DESKTOP
-                  </Label>
-                  <div className="mt-2 bg-background border rounded-lg p-4 shadow-lg max-w-sm">
-                    <div className="flex items-start gap-3">
-                      <img
-                        src={
-                          iconFile?.url || "/placeholder.svg?height=40&width=40"
-                        }
-                        alt="Icon"
-                        className="w-10 h-10 rounded"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm line-clamp-1">
-                          {watchedValues.title || "Notification Title"}
+                  <FormField
+                    control={form.control}
+                    name="requireInteraction"
+                    render={({ field }) => (
+                      <FormItem className="flex items-center justify-between gap-3 space-y-0 rounded-lg border p-3">
+                        <div className="space-y-0.5">
+                          <FormLabel>Require interaction</FormLabel>
+                          <FormDescription>Stays visible until clicked or dismissed</FormDescription>
                         </div>
-                        <div className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                          {watchedValues.description ||
-                            "Notification description will appear here"}
-                        </div>
-                        {selectedWebsite && (
-                          <div className="text-xs text-muted-foreground mt-1">
-                            {selectedWebsite.domain}
-                          </div>
+                        <FormControl>
+                          <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              ) : (
+                <FormField
+                  control={form.control}
+                  name="autoDismiss"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-3 space-y-0 rounded-lg border p-3">
+                      <div className="space-y-0.5">
+                        <FormLabel>Auto dismiss</FormLabel>
+                        <FormDescription>Hide automatically after the project&apos;s configured duration</FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+              )}
+            </FormSection>
+
+            {/* Scheduling */}
+            <FormSection
+              title="Scheduling"
+              description={isScheduled ? `Sent at the chosen time (${timeZone}). Plan limits and quiet hours apply at send time.` : "Notifications are sent immediately."}
+            >
+              <FormField
+                control={form.control}
+                name="scheduleEnabled"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between gap-3 space-y-0 rounded-lg border p-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={cn(
+                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                          field.value ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
                         )}
-                        {selectedButtons.length > 0 && (
-                          <div className="flex gap-2 mt-2">
-                            {selectedButtons.map(
-                              (button, index) =>
-                                button.text && (
-                                  <Button
-                                    type="button"
-                                    key={index}
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-6 px-2 text-xs bg-transparent"
-                                  >
-                                    {button.text}
-                                  </Button>
-                                )
-                            )}
-                          </div>
-                        )}
+                      >
+                        <Calendar className="h-4 w-4" />
+                      </span>
+                      <div className="space-y-0.5">
+                        <FormLabel>Schedule for later</FormLabel>
+                        <FormDescription>Up to 30 days ahead</FormDescription>
                       </div>
                     </div>
-                  </div>
-                </div>
-
-                {/* Mobile Preview */}
-                <div>
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    MOBILE
-                  </Label>
-                  <div className="mt-2 bg-background border rounded-lg p-3 shadow-lg">
-                    <div className="flex items-start gap-2">
-                      <img
-                        src={
-                          iconFile?.url || "/placeholder.svg?height=32&width=32"
-                        }
-                        alt="Icon"
-                        className="w-8 h-8 rounded"
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={(checked) => {
+                          field.onChange(checked);
+                          if (checked && !form.getValues("scheduleAt")) {
+                            // Default: next full hour at least 15 minutes out.
+                            const d = new Date(Date.now() + 15 * 60_000);
+                            d.setMinutes(0, 0, 0);
+                            d.setHours(d.getHours() + 1);
+                            form.setValue("scheduleAt", toLocalInputValue(d));
+                          }
+                          if (!checked) form.clearErrors("scheduleAt");
+                        }}
                       />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm line-clamp-1">
-                          {watchedValues.title || "Notification Title"}
-                        </div>
-                        <div className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                          {watchedValues.description ||
-                            "Notification description"}
-                        </div>
-                      </div>
-                    </div>
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              {isScheduled && (
+                <FormField
+                  control={form.control}
+                  name="scheduleAt"
+                  render={({ field }) => {
+                    const at = parseLocalDateTime(field.value);
+                    return (
+                      <FormItem className="max-w-sm">
+                        <FormLabel>Send at</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="datetime-local"
+                            className="numeric"
+                            min={scheduleMin}
+                            max={scheduleMax}
+                            value={field.value ?? ""}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            name={field.name}
+                            ref={field.ref}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {at ? <>Sends {formatScheduled(at.toISOString())} ({timeZone})</> : <>Your timezone: {timeZone}</>}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
+                />
+              )}
+            </FormSection>
+
+            <FormFooter
+              hint={
+                selectedProject ? (
+                  <>
+                    {isScheduled ? "Scheduling for " : "Sending to "}
+                    <span className="font-medium text-foreground">{selectedProject.name}</span>
+                    {isPush ? " push subscribers" : " live visitors"}
+                  </>
+                ) : (
+                  "Select a project to send"
+                )
+              }
+            >
+              <Button type="button" variant="outline" asChild>
+                <Link href="/u/notifications">Cancel</Link>
+              </Button>
+              <Button type="submit" disabled={sending || !selectedProject}>
+                {sending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : isScheduled ? (
+                  <Calendar className="mr-2 h-4 w-4" />
+                ) : (
+                  <Send className="mr-2 h-4 w-4" />
+                )}
+                {sending ? (isScheduled ? "Scheduling..." : "Sending...") : isScheduled ? "Schedule" : "Send now"}
+              </Button>
+            </FormFooter>
+          </form>
+        </Form>
+
+        {/* Preview */}
+        <aside className="min-w-0">
+          <div className="space-y-4 xl:sticky xl:top-6">
+            <SectionCard
+              title="Live preview"
+              description={isPush ? "Approximate browser push appearance" : "Approximate in-page appearance"}
+              actions={<Badge variant="soft">{isPush ? "Push" : "In-page"}</Badge>}
+              contentClassName="p-4"
+            >
+              {/* Faux browser window */}
+              <div className="overflow-hidden rounded-lg border bg-surface shadow-xs" aria-hidden>
+                <div className="flex items-center gap-2 border-b bg-surface-2 px-3 py-2">
+                  <div className="flex gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-destructive/60" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-warning/60" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-success/60" />
+                  </div>
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-card px-2 py-1 text-[11px] text-muted-foreground">
+                    <Lock className="h-3 w-3 shrink-0" />
+                    <span className="truncate font-mono">{previewDomain}</span>
                   </div>
                 </div>
 
-                {/* Settings Summary */}
-                <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">
-                    SETTINGS
-                  </Label>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span>Priority:</span>
-                      <Badge variant="outline" className="text-xs">
-                        {watchedValues.priority || "normal"}
-                      </Badge>
-                    </div>
-                    {watchedValues.mediaType !== "none" && (
-                      <div className="flex items-center justify-between text-xs">
-                        <span>Media:</span>
-                        <Badge variant="outline" className="text-xs">
-                          {watchedValues.mediaType}
-                        </Badge>
-                      </div>
-                    )}
-                    {watchedValues.scheduled && (
-                      <div className="flex items-center justify-between text-xs">
-                        <span>Scheduled:</span>
-                        <Badge variant="outline" className="text-xs">
-                          <Calendar className="w-3 h-3 mr-1" />
-                          Yes
-                        </Badge>
-                      </div>
-                    )}
-                    {watchedValues.silent && (
-                      <div className="flex items-center justify-between text-xs">
-                        <span>Silent:</span>
-                        <Badge variant="outline" className="text-xs">
-                          Yes
-                        </Badge>
-                      </div>
-                    )}
+                <div className="relative min-h-[300px] p-4">
+                  {/* page placeholder */}
+                  <div className="space-y-2.5 opacity-60">
+                    <div className="h-3 w-1/3 rounded bg-muted" />
+                    <div className="h-2 w-5/6 rounded bg-muted" />
+                    <div className="h-2 w-2/3 rounded bg-muted" />
+                    <div className="mt-4 h-16 w-full rounded-md bg-muted" />
+                    <div className="h-2 w-3/4 rounded bg-muted" />
                   </div>
+
+                  {isPush ? (
+                    /* OS-style push notification */
+                    <div className="absolute inset-x-3 top-3 animate-scale-in overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg">
+                      <div className="flex items-center gap-1.5 px-3 pt-2.5 text-[11px] text-muted-foreground">
+                        <Globe className="h-3 w-3" />
+                        <span className="truncate">{previewDomain}</span>
+                        <span aria-hidden>·</span>
+                        <span>now</span>
+                        <X className="ml-auto h-3 w-3" />
+                      </div>
+                      <div className="flex gap-3 px-3 pb-3 pt-1.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-semibold">{previewTitle}</p>
+                          <p className="line-clamp-2 text-xs text-muted-foreground">{previewBody}</p>
+                        </div>
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+                          {iconSrc ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={iconSrc} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                          )}
+                        </div>
+                      </div>
+                      {imageSrc && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={imageSrc} alt="" className="max-h-36 w-full object-cover" />
+                      )}
+                      {(values.buttons?.length ?? 0) > 0 && (
+                        <div className="grid border-t" style={{ gridTemplateColumns: `repeat(${values.buttons.length}, minmax(0, 1fr))` }}>
+                          {values.buttons.map((b, i) => (
+                            <span key={i} className={cn("truncate px-2 py-2 text-center text-xs font-medium", i > 0 && "border-l")}>
+                              {b.text || `Action ${i + 1}`}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* In-page Pinglet toast */
+                    <div className="absolute bottom-3 right-3 w-[min(280px,calc(100%-1.5rem))] animate-scale-in overflow-hidden rounded-xl border bg-card text-card-foreground shadow-lg">
+                      {imageSrc && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={imageSrc} alt="" className="max-h-32 w-full object-cover" />
+                      )}
+                      <div className="flex gap-3 p-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary/10">
+                          {iconSrc ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={iconSrc} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <Bell className="h-4 w-4 text-primary" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start gap-2">
+                            <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">{previewTitle}</p>
+                            <X className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" />
+                          </div>
+                          <p className="line-clamp-3 text-xs text-muted-foreground">{previewBody}</p>
+                          {values.mediaType !== "none" && values.mediaType !== "image" && values.mediaUrl && (
+                            <p className="mt-1 text-[11px] capitalize text-muted-foreground">{values.mediaType} attached</p>
+                          )}
+                        </div>
+                      </div>
+                      {(values.buttons?.length ?? 0) > 0 && (
+                        <div className="flex gap-2 px-3 pb-3">
+                          {values.buttons.map((b, i) => (
+                            <span
+                              key={i}
+                              className={cn(
+                                "flex-1 truncate rounded-md px-2 py-1.5 text-center text-xs font-medium",
+                                i === 0 ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
+                              )}
+                            >
+                              {b.text || `Button ${i + 1}`}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+              <p className="mt-3 text-[11px] text-muted-foreground">
+                Rendering varies by browser, OS and your project&apos;s theme.
+              </p>
+            </SectionCard>
+
+            <SectionCard
+              title="API payload"
+              description="POST /api/v1/notifications/send"
+              contentClassName="p-0"
+              actions={
+                <div className="flex items-center gap-1">
+                  {showPayload && payloadPreview && (
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={copyPayload} aria-label="Copy payload">
+                      <Copy className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowPayload((s) => !s)} aria-expanded={showPayload}>
+                    {showPayload ? "Hide" : "Show"}
+                  </Button>
+                </div>
+              }
+            >
+              {showPayload && (
+                <pre className="max-h-80 overflow-auto bg-muted/40 p-4 font-mono text-[11px] leading-relaxed">
+                  {payloadPreview ? JSON.stringify(payloadPreview, null, 2) : "Select a project to build the payload"}
+                </pre>
+              )}
+            </SectionCard>
+          </div>
+        </aside>
       </div>
     </div>
   );

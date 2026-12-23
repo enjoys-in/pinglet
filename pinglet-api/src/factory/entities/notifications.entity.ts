@@ -51,6 +51,15 @@ export class NotificationEntity {
 	@Column({ type: "int", default: 0 })
 	total_dropped!: number;
 
+	@Column({ type: "int", default: 0 })
+	total_dismissed!: number;
+
+	@Column({ type: "int", default: 0 })
+	total_delivered!: number;
+
+	@Column({ type: "int", default: 0 })
+	total_queued!: number;
+
 	@CreateDateColumn({ type: "timestamp", default: () => "CURRENT_TIMESTAMP" })
 	created_at!: Date;
 

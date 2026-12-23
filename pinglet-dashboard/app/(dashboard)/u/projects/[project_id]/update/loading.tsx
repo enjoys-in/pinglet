@@ -1,5 +1,5 @@
-import PingletLoader from "@/components/loader/PingletLoader";
+import { FormSkeleton } from "@/components/dashboard/skeletons"
 
 export default function Loading() {
-  return <PingletLoader variant="component" message="Fetching Project Details" />
+  return <FormSkeleton sections={4} />
 }

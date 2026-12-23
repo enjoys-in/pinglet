@@ -3,9 +3,11 @@ import "reflect-metadata";
 import { register } from "tsconfig-paths";
 import tsConfig from "../tsconfig.json";
 register({ baseUrl: __dirname, paths: tsConfig.compilerOptions.paths });
-import { KafkaAnalyticsConsumer } from "./handlers/services/kafka/notificationConsumer";
+// Transport is chosen by EVENT_BUS_DRIVER / EVENT_BUS_CONSUME_FROM (default: valkey).
+// The Kafka-only KafkaAnalyticsConsumer is still available in handlers/services/kafka.
+import { AnalyticsStreamConsumer } from "./handlers/services/analytics-stream.consumer";
 
-const analyticsConsumer = new KafkaAnalyticsConsumer();
+const analyticsConsumer = new AnalyticsStreamConsumer();
 analyticsConsumer.start();
 
 const shutdown = async (signal: string) => {

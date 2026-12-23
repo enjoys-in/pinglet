@@ -1,0 +1,9 @@
+# Config is supplied at runtime (docker run --env-file .env) — never bake it into the image.
+.env
+.env.*
+!.env.example
+node_modules
+.next
+.git
+*.tsbuildinfo
+npm-debug.log*

@@ -1,8 +1,10 @@
-import PingletLoader from '@/components/loader/PingletLoader'
-import React from 'react'
+import { CardGridSkeleton, PageHeaderSkeleton } from "@/components/dashboard/skeletons"
 
-const loading = () => {
-  return  <PingletLoader variant="component" message="Loading Templates..." />
+export default function Loading() {
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeaderSkeleton />
+      <CardGridSkeleton count={9} />
+    </div>
+  )
 }
-
-export default loading

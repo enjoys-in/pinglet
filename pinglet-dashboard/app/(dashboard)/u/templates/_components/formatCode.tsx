@@ -30,10 +30,6 @@ const FormatCode = () => {
                 indent_size: 2,
                 preserve_newlines: true,
             }));
-
-
-            // Simulate save delay for better UX
-            await new Promise(resolve => setTimeout(resolve, 500));
         } finally {
             setIsSaving(false);
         }
@@ -41,19 +37,20 @@ const FormatCode = () => {
 
     return (
         <Button
-            className="gap-2 rounded-xl bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary text-primary-foreground shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 transition-all duration-300 font-medium"
+            size="sm"
+            className="gap-1.5"
             onClick={handleSave}
             disabled={isSaving}
             type="button"
         >
             {isSaving ? (
                 <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Formatting...
                 </>
             ) : (
                 <>
-                    <Save className="w-4 h-4" />
+                    <Save className="h-3.5 w-3.5" />
                     Format
                 </>
             )}

@@ -89,7 +89,7 @@ export default function Frame() {
               {uiFeatures.map((feature, index) => (
                 <div
                   key={index}
-                  ref={(el) => (featureRefs.current[index] = el)}
+                  ref={(el) => { featureRefs.current[index] = el }}
                   className="inline-block px-3 py-3 rounded-[10px] transition-colors duration-300"
                   onMouseEnter={() => setHoveredIndex(index)}
                   onMouseLeave={() => setHoveredIndex(null)}

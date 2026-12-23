@@ -4,6 +4,7 @@ export interface TemplateCategoryResponse {
   description: string
   slug: string
   template_count: string
+  templates?: Array<{ id: number; name?: string }>
 }
 
 export interface TemplateCategory {

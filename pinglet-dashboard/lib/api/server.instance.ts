@@ -42,7 +42,12 @@ serverAxios.interceptors.response.use(async function (response) {
     // }
     return response;
 }, function (error) {
-
+    // Protected routes answer 401 for a missing/expired session. Server components
+    // render the `success:false` body as before instead of crashing into error.tsx;
+    // the client instance handles the actual redirect to /auth/login.
+    if (error?.response?.status === 401) {
+        return error.response;
+    }
     return Promise.reject(error);
 });
 

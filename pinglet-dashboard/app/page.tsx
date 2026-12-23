@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { createPageMetadata } from "@/lib/seo"
+import { FlowShowcase } from "@/components/marketing/flow-showcase"
 import HeroSection from "./_components/heroSection"
 import LogosSection from "./_components/logosSection"
 import FeaturesSection from "./_components/features"
@@ -20,13 +21,14 @@ export const metadata: Metadata = createPageMetadata({
 export default function Page() {
   return (
     <MainLayout>
-      <main className="flex-1">
+      <main id="main" className="flex-1">
         <HeroSection />
         <LogosSection />
         <FeaturesSection />
         <HowItWorksSection />
-        <TestimonialsSection />
+        <FlowShowcase />
         <PricingSection />
+        <TestimonialsSection />
         <FAQSection />
         <CTASection />
       </main>

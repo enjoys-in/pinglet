@@ -96,19 +96,19 @@ ${template.raw_text?.html || `    <div class="pinglet">
         entry: "/index.html",
       }}
     >
-      <div className="space-y-6">
+      <div className="p-5 lg:p-6">
 
         {/* Code Editor */}
-        <div className="bg-card border-2 border-border/50 rounded-2xl overflow-hidden shadow-xl">
+        <div className="panel overflow-hidden">
           {/* Editor Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-border/50 bg-gradient-to-r from-muted/50 to-muted/30 backdrop-blur-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-primary/10">
-                <Code2 className="w-5 h-5 text-primary" />
-              </div>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <Code2 className="h-4 w-4" />
+              </span>
               <div>
-                <h3 className="text-sm font-semibold text-foreground">Code Editor</h3>
-                <p className="text-xs text-muted-foreground">HTML & CSS</p>
+                <h3 className="text-sm font-semibold">{template.name}</h3>
+                <p className="font-mono text-xs text-muted-foreground">index.html · style.css</p>
               </div>
             </div>
 
@@ -117,16 +117,16 @@ ${template.raw_text?.html || `    <div class="pinglet">
                 onClick={() => copyToClipboard(template.raw_text?.html || "", 'html')}
                 variant="outline"
                 size="sm"
-                className="gap-2 rounded-xl border-border/50 bg-background/50 hover:bg-primary/10 hover:border-primary/50 transition-all duration-200"
+                className="gap-1.5"
               >
                 {copiedHtml ? (
                   <>
-                    <Check className="w-4 h-4 text-green-600" />
-                    Copied!
+                    <Check className="h-3.5 w-3.5 text-success" />
+                    Copied
                   </>
                 ) : (
                   <>
-                    <Copy className="w-4 h-4" />
+                    <Copy className="h-3.5 w-3.5" />
                     Copy HTML
                   </>
                 )}
@@ -136,16 +136,16 @@ ${template.raw_text?.html || `    <div class="pinglet">
                 onClick={() => copyToClipboard(template.raw_text?.css || "", 'css')}
                 variant="outline"
                 size="sm"
-                className="gap-2 rounded-xl border-border/50 bg-background/50 hover:bg-primary/10 hover:border-primary/50 transition-all duration-200"
+                className="gap-1.5"
               >
                 {copiedCss ? (
                   <>
-                    <Check className="w-4 h-4 text-green-600" />
-                    Copied!
+                    <Check className="h-3.5 w-3.5 text-success" />
+                    Copied
                   </>
                 ) : (
                   <>
-                    <Copy className="w-4 h-4" />
+                    <Copy className="h-3.5 w-3.5" />
                     Copy CSS
                   </>
                 )}

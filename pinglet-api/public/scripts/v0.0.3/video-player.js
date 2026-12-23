@@ -345,9 +345,15 @@ export function videoPlayerElement(src, isMuted = true, isDark = false, onDurati
 		}
 	});
 
-	document.addEventListener("fullscreenchange", () => {
-		fsBtn.innerHTML = document.fullscreenElement === wrap ? ICO_FS_EXIT : ICO_FS;
-	});
+	// fullscreenchange is fired at (and bubbles from) the element entering/leaving
+	// fullscreen, so listen on the player itself — no document-level listener that
+	// would outlive the notification and leak the whole player.
+	const onFsChange = () => {
+		const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+		fsBtn.innerHTML = fsEl === wrap ? ICO_FS_EXIT : ICO_FS;
+	};
+	wrap.addEventListener("fullscreenchange", onFsChange);
+	wrap.addEventListener("webkitfullscreenchange", onFsChange);
 
 	return {
 		element: wrap,

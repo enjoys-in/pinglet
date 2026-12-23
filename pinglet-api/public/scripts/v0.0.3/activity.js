@@ -7,6 +7,9 @@
 let _endpoint = "";
 let _projectId = "";
 const _startTime = Date.now();
+/** Fingerprint is computed once up-front so unload-time events can be sent synchronously. */
+let _fingerprint = "";
+let _fingerprintPromise = null;
 
 /**
  * Initialize activity tracking. Call once after config is loaded.
@@ -17,6 +20,12 @@ export function initActivity(endpoint, projectId) {
 	if (_endpoint) return; // already initialized
 	_endpoint = endpoint;
 	_projectId = projectId;
+	_fingerprintPromise = _getFingerprint()
+		.then((fp) => {
+			_fingerprint = fp;
+			return fp;
+		})
+		.catch(() => "");
 	_bindListeners();
 }
 
@@ -47,14 +56,26 @@ function _send(payload) {
 	if (!_endpoint) return;
 	const url = `${_endpoint}/log/track`;
 	const body = JSON.stringify(payload);
-	if (navigator.sendBeacon) {
-		navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
-	} else {
-		fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, credentials: "omit" }).catch(() => {});
-	}
+	// fetch keepalive (not sendBeacon): JSON content-type is preserved and the
+	// request survives page unload.
+	fetch(url, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body,
+		credentials: "omit",
+		keepalive: body.length < 60000,
+	}).catch(() => {});
 }
 
 function _getPerf() {
+	const nav = performance.getEntriesByType?.("navigation")?.[0];
+	if (nav) {
+		return {
+			loadTime: Math.round(nav.loadEventEnd),
+			domContentLoaded: Math.round(nav.domContentLoadedEventEnd),
+			timeToFirstByte: Math.round(nav.responseStart - nav.requestStart),
+		};
+	}
 	const p = performance.timing;
 	return {
 		loadTime: p.loadEventEnd - p.navigationStart,
@@ -63,28 +84,40 @@ function _getPerf() {
 	};
 }
 
-function _track(type, extra = {}) {
+/**
+ * @param {string} type
+ * @param {Object} [extra]
+ * @param {boolean} [sync=false] - send immediately with the cached fingerprint
+ *   (used during page hide/unload where awaiting a promise is unreliable)
+ */
+function _track(type, extra = {}, sync = false) {
 	if (!_projectId) return;
-	_getFingerprint().then((fingerprint) => {
-		_send({
-			event: "activity",
-			eventType: type,
-			project_id: _projectId,
-			anonId: _getAnonId(),
-			fingerprint,
-			timestamp: new Date().toISOString(),
-			page: { url: location.href, referrer: document.referrer, title: document.title },
-			browser: {
-				userAgent: navigator.userAgent,
-				language: navigator.language,
-				platform: navigator.platform || "",
-				screen: { width: screen.width, height: screen.height, colorDepth: screen.colorDepth },
-				timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-			},
-			utm: _getUTM(),
-			...extra,
-		});
-	});
+	if (sync || _fingerprint || !_fingerprintPromise) {
+		_send(_buildPayload(type, extra, _fingerprint));
+		return;
+	}
+	_fingerprintPromise.then((fp) => _send(_buildPayload(type, extra, fp)));
+}
+
+function _buildPayload(type, extra, fingerprint) {
+	return {
+		event: "activity",
+		eventType: type,
+		project_id: _projectId,
+		anonId: _getAnonId(),
+		fingerprint,
+		timestamp: new Date().toISOString(),
+		page: { url: location.href, referrer: document.referrer, title: document.title },
+		browser: {
+			userAgent: navigator.userAgent,
+			language: navigator.language,
+			platform: navigator.platform || "",
+			screen: { width: screen.width, height: screen.height, colorDepth: screen.colorDepth },
+			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+		},
+		utm: _getUTM(),
+		...extra,
+	};
 }
 
 // ─── Event Listeners ───
@@ -97,13 +130,24 @@ function _bindListeners() {
 		if (pct > _maxScroll) _maxScroll = pct;
 	});
 
-	window.addEventListener("beforeunload", () => {
-		_track("page_exit", { scrollDepth: _maxScroll, sessionTime: Date.now() - _startTime });
+	// page_exit: sent synchronously on hide/unload (beforeunload + async digest
+	// never made it out). Deduped until the page becomes visible again.
+	let exitSent = false;
+	const sendExit = () => {
+		if (exitSent) return;
+		exitSent = true;
+		_track("page_exit", { scrollDepth: _maxScroll, sessionTime: Date.now() - _startTime }, true);
+	};
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "hidden") sendExit();
+		else exitSent = false;
 	});
+	window.addEventListener("pagehide", sendExit);
 
-	window.addEventListener("load", () => {
-		_track("page_view", { performance: _getPerf() });
-	});
+	// initActivity runs after the async config fetch — "load" may already have fired.
+	const sendView = () => setTimeout(() => _track("page_view", { performance: _getPerf() }), 0);
+	if (document.readyState === "complete") sendView();
+	else window.addEventListener("load", sendView, { once: true });
 
 	document.addEventListener("click", (e) => {
 		const t = /** @type {HTMLElement} */ (e.target);

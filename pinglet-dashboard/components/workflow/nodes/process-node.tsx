@@ -7,25 +7,25 @@ import type { NodeData } from "@/lib/types/workflow"
 
 export const ProcessNode = memo(({ data, isConnectable }: NodeProps<NodeData>) => {
   return (
-    <div className="px-4 py-2 shadow-md rounded-md bg-white border-2 border-purple-500 min-w-[150px]">
+    <div className="min-w-[180px] rounded-xl border border-l-4 border-l-info bg-card px-3 py-2.5 text-card-foreground shadow-sm">
       <div className="flex items-center">
-        <div className="rounded-full w-8 h-8 flex items-center justify-center bg-purple-100 text-purple-500">
+        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-info/10 text-info">
           <Settings className="h-4 w-4" />
         </div>
         <div className="ml-2">
-          <div className="text-sm font-bold">{data.label || "Process"}</div>
-          <div className="text-xs text-gray-500">{data.description || "Data processing node"}</div>
+          <div className="text-sm font-semibold">{data.label || "Process"}</div>
+          <div className="text-xs text-muted-foreground">{data.description || "Data processing node"}</div>
         </div>
       </div>
 
-      {data.processType && <div className="mt-2 text-xs bg-gray-100 p-1 rounded">Process: {data.processType}</div>}
+      {data.processType && <div className="mt-2 truncate rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">Process: {data.processType}</div>}
 
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="w-3 h-3 bg-purple-500" />
+      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!h-2.5 !w-2.5 !border-2 !border-card !bg-info" />
       <Handle
         type="source"
         position={Position.Bottom}
         isConnectable={isConnectable}
-        className="w-3 h-3 bg-purple-500"
+        className="!h-2.5 !w-2.5 !border-2 !border-card !bg-info"
       />
     </div>
   )
