@@ -16,6 +16,10 @@ export class JwtAuth {
 	 * @return {void} This function does not return a value.
 	 */
 	static validateUser(req: Request, res: Response, next: NextFunction) {
+		const unauthorized = (message: string) => {
+			// 401 lets the dashboard detect an expired/missing session and re-authenticate.
+			res.status(401).json({ message, result: null, success: false }).end();
+		};
 		try {
 			const authHeader =
 				req.cookies?.access_token ||
@@ -23,25 +27,12 @@ export class JwtAuth {
 				null;
 
 			if (!authHeader) {
-				res
-					.json({
-						message: "Athorization header is missing",
-						result: null,
-						success: false,
-					})
-					.end();
-
+				unauthorized("Authorization header is missing");
 				return;
 			}
 			const token = authHeader?.replace("JWT ", "");
 			if (!token) {
-				res
-					.json({
-						message: "Authorization Token is missing",
-						result: null,
-						success: false,
-					})
-					.end();
+				unauthorized("Authorization Token is missing");
 				return;
 			}
 			const decodedToken = jwt.verify(
@@ -49,29 +40,17 @@ export class JwtAuth {
 				__CONFIG__.SECRETS.JWT_SECRET_TOKEN,
 			) as IUser;
 			if (!decodedToken) {
-				res
-					.json({ message: "Invalid Token", result: null, success: false })
-					.end();
+				unauthorized("Invalid Token");
 				return;
 			}
-			// if (decodedToken.role !== "User") {
-			// 	res
-			// 		.json({ message: "Access Denied", result: null, success: false })
-			// 		.end();
-			// 	return;
-			// }
 
 			req.user = decodedToken;
 
 			next();
 		} catch (error: any) {
-			res
-				.json({
-					message: "Invalid Token",
-					result: error.message,
-					success: false,
-				})
-				.end();
+			unauthorized(
+				error?.name === "TokenExpiredError" ? "Session expired" : "Invalid Token",
+			);
 			return;
 		}
 	}

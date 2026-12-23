@@ -1,5 +1,13 @@
 import { notificationService } from "@/handlers/services/notifications.service";
 import { cached } from "@/utils/helpers/cache";
+import {
+	HttpError,
+	NotFoundError,
+	findOwnedProject,
+	isNonEmptyString,
+	requireUserId,
+	sendError,
+} from "@/utils/helpers/ownership";
 import { CacheKeys, CacheTTL } from "@/utils/types/cache";
 import type { Request, Response } from "express";
 
@@ -11,15 +19,16 @@ class NotificationController {
 			const query = req.query;
 			if (query?.page || query?.limit) {
 			}
-			const userId = req.user?.id!;
+			const userId = requireUserId(req.user?.id);
 			const subscriptions = await cached(
-				CacheKeys.userNotifications(userId),
+				// key must vary with every query param that changes the result
+				CacheKeys.userNotifications(userId, `latest=${isLatest}:limited=${limited}`),
 				CacheTTL.BRIEF,
 				() => notificationService.getNotifications({
 				where: {
 					project: {
 						user: {
-							id: req.user?.id,
+							id: userId,
 						},
 					},
 				},
@@ -61,29 +70,17 @@ class NotificationController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error);
 		}
 	};
 	getNotification = async (req: Request, res: Response) => {
 		try {
-			if (!req.params?.id) {
-				throw new Error("Invalid Request");
+			const userId = requireUserId(req.user?.id);
+			if (!isNonEmptyString(req.params?.id)) {
+				throw new HttpError(400, "Invalid Request");
 			}
-			const notification = await notificationService.getNotificationById(
-				+req.params.id,
-			);
+			const notification = await notificationService.getNotificationById(req.params.id, userId);
+			if (!notification) throw new NotFoundError("Notification not found");
 			res
 				.json({
 					message: "Logged In",
@@ -92,30 +89,23 @@ class NotificationController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error);
 		}
 	};
 
 	getNotificationsByProjectId = async (req: Request, res: Response) => {
 		try {
+			const userId = requireUserId(req.user?.id);
+			const project = await findOwnedProject(req.params.project_id, userId, {
+				select: { id: true, unique_id: true },
+			});
+			if (!project) throw new NotFoundError("Project not found");
 			const notifications = await notificationService.getNotifications({
 				where: {
-					project_id: req.params.project_id,
+					project_id: project.unique_id,
 					project: {
 						user: {
-							id: req.user?.id,
+							id: userId,
 						},
 					},
 				},
@@ -129,26 +119,21 @@ class NotificationController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error);
 		}
 	};
 	getRawNotificationsByProjectId = async (req: Request, res: Response) => {
 		try {
-			const notifications = await notificationService.getRawNotificationsLogs(
-				req.params.project_id,
-			);
+			// GET /my-notifications/logs[?projectId=] — all of the caller's projects, or one owned project.
+			const userId = requireUserId(req.user?.id);
+			const projectParam = req.query?.projectId ?? req.params?.project_id;
+			let projectUniqueId: string | undefined;
+			if (projectParam !== undefined && projectParam !== "") {
+				const project = await findOwnedProject(projectParam, userId, { select: { id: true, unique_id: true } });
+				if (!project) throw new NotFoundError("Project not found");
+				projectUniqueId = project.unique_id;
+			}
+			const notifications = await notificationService.getRawNotificationsLogs(userId, projectUniqueId);
 
 			res
 				.json({
@@ -158,26 +143,16 @@ class NotificationController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error);
 		}
 	};
 	getRawNotification = async (req: Request, res: Response) => {
 		try {
-			const notifications = await notificationService.getRawNotificationsLog(
-				req.params.id,
-			);
+			const userId = requireUserId(req.user?.id);
+			const notifications = isNonEmptyString(req.params?.id)
+				? await notificationService.getRawNotificationsLog(req.params.id, userId)
+				: null;
+			if (!notifications) throw new NotFoundError("Notification log not found");
 
 			res
 				.json({
@@ -187,19 +162,7 @@ class NotificationController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error);
 		}
 	};
 

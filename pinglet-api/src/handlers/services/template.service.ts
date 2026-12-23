@@ -1,6 +1,6 @@
 import { TemplatesEntity } from "@/factory/entities/templates.entity";
 import { InjectRepository } from "@/factory/typeorm";
-import type { FindManyOptions, FindOneOptions, Repository } from "typeorm";
+import { type FindManyOptions, type FindOneOptions, In, IsNull, type Repository } from "typeorm";
 class TemplateService {
 	constructor(private readonly templateRepo: Repository<TemplatesEntity>) {
 		this.templateRepo = templateRepo;
@@ -30,11 +30,39 @@ class TemplateService {
 		const i = this.templateRepo.create(data);
 		return this.templateRepo.update(id, i);
 	}
-	deleteTemplate(id: number) {
-		return this.templateRepo.delete(id);
+	/** Owner-scoped update (never changes `user`); check `.affected`. */
+	updateTemplateForUser(id: number, userId: number, data: Partial<TemplatesEntity>) {
+		const { user: _ignored, id: _id, ...rest } = data as any;
+		const i = this.templateRepo.create(rest as Partial<TemplatesEntity>);
+		return this.templateRepo.update({ id, user: { id: userId } }, i as any);
+	}
+	/** Owner-scoped delete; check `.affected`. System templates (user IS NULL) can't be deleted. */
+	deleteTemplateForUser(id: number, userId: number) {
+		return this.templateRepo.delete({ id, user: { id: userId } });
 	}
 	exists(id: number) {
 		return this.templateRepo.existsBy({ id });
+	}
+	/** Of the given template ids, returns those owned by the user or system-owned (user IS NULL). */
+	async filterVisibleIds(ids: number[], userId: number): Promise<number[]> {
+		if (ids.length === 0) return [];
+		const rows = await this.templateRepo.find({
+			where: [
+				{ id: In(ids), user: { id: userId } },
+				{ id: In(ids), user: IsNull() },
+			],
+			select: { id: true },
+		});
+		return rows.map((r) => r.id);
+	}
+	/** True if the template is the user's own or a system template (user IS NULL). */
+	existsFor(id: number, userId: number) {
+		return this.templateRepo.exists({
+			where: [
+				{ id, user: { id: userId } },
+				{ id, user: IsNull() },
+			],
+		});
 	}
 }
 export const templateService = new TemplateService(

@@ -2,11 +2,34 @@ import {
 	PLAN_LIMITS,
 	PlanType,
 } from "@/factory/entities/plan.entity";
+import { __CONFIG__ } from "@/app/config";
 import { planService } from "@/handlers/services/plan.service";
 import { userService } from "@/handlers/services/users.service";
 import { cached, invalidateCache } from "@/utils/helpers/cache";
 import { CacheInvalidation, CacheKeys, CacheTTL } from "@/utils/types/cache";
 import type { Request, Response } from "express";
+
+const PLAN_FEATURE_NAMES = Object.keys(PLAN_LIMITS[PlanType.FREE].features);
+
+/**
+ * Extension point for paid upgrades. Implement this for your payment provider
+ * (e.g. Stripe: confirm the PaymentIntent/Checkout Session behind `token` is
+ * paid, belongs to this user, and matches plan + cycle) and register it with
+ * registerPaymentVerifier() at boot. Upgrades are only enabled when the
+ * PAYMENT_PROVIDER env var is set AND a verifier is registered.
+ */
+export interface PaymentVerifier {
+	verifyPayment(token: string, plan: PlanType, cycle: "monthly" | "annual"): Promise<boolean>;
+}
+
+let paymentVerifier: PaymentVerifier | null = null;
+export function registerPaymentVerifier(verifier: PaymentVerifier) {
+	paymentVerifier = verifier;
+}
+function getPaymentVerifier(): PaymentVerifier | null {
+	if (!__CONFIG__.APP.PAYMENT_PROVIDER) return null;
+	return paymentVerifier;
+}
 
 class PlanController {
 	/**
@@ -140,9 +163,20 @@ class PlanController {
 				return;
 			}
 
-			// Only allow direct downgrade to FREE without payment
+			// Paid upgrades require a configured payment verifier. Until one is wired up
+			// (PAYMENT_PROVIDER + registerPaymentVerifier), self-serve upgrades are disabled.
+			// Downgrades to FREE are always allowed.
 			if (plan_type !== PlanType.FREE) {
-				if (!payment_token) {
+				const verifier = getPaymentVerifier();
+				if (!verifier) {
+					res.status(402).json({
+						message: "Self-serve upgrades are not available yet",
+						result: null,
+						success: false,
+					});
+					return;
+				}
+				if (typeof payment_token !== "string" || !payment_token) {
 					res.status(402).json({
 						message: "Payment required to upgrade plan. Please provide a valid payment_token.",
 						result: null,
@@ -150,12 +184,15 @@ class PlanController {
 					});
 					return;
 				}
-				// TODO: Verify payment_token with payment provider (e.g., Stripe)
-				// const paymentValid = await paymentService.verifyPayment(payment_token, plan_type, billing_cycle);
-				// if (!paymentValid) {
-				//   res.status(402).json({ message: "Payment verification failed", result: null, success: false });
-				//   return;
-				// }
+				const verified = await verifier.verifyPayment(
+					payment_token,
+					plan_type,
+					billing_cycle === "annual" ? "annual" : "monthly",
+				);
+				if (!verified) {
+					res.status(402).json({ message: "Payment verification failed", result: null, success: false });
+					return;
+				}
 			}
 
 			const cycle = billing_cycle === "annual" ? "annual" : "monthly";
@@ -174,7 +211,7 @@ class PlanController {
 				plan_expires_at: expiresAt,
 			});
 
-			await invalidateCache(CacheInvalidation.plan(userId));
+			await invalidateCache(CacheInvalidation.plan(userId, PLAN_FEATURE_NAMES));
 			const summary = await planService.getUserPlanSummary(userId);
 			res.json({ message: "Plan updated successfully", result: summary, success: true });
 		} catch (error) {
@@ -198,11 +235,13 @@ class PlanController {
 			}
 
 			const feature = req.params.feature as keyof (typeof PLAN_LIMITS)[PlanType.FREE]["features"];
-			const hasAccess = await cached(
-				CacheKeys.userFeature(userId, feature),
-				CacheTTL.SHORT,
-				() => planService.hasFeature(userId, feature),
-			);
+			if (!PLAN_FEATURE_NAMES.includes(feature)) {
+				res.status(400).json({ message: "Unknown feature", result: null, success: false });
+				return;
+			}
+			// Not cached separately: hasFeature reads the (expiry-aware) cached plan,
+			// so the answer flips as soon as the plan changes or expires.
+			const hasAccess = await planService.hasFeature(userId, feature);
 
 			res.json({
 				message: hasAccess ? "Feature available" : "Feature not available on your plan",

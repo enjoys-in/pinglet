@@ -1,9 +1,11 @@
+import { NotificationLogEntity } from "@/factory/entities/notifications-log.entity";
 import { NotificationEntity } from "@/factory/entities/notifications.entity";
 import {
 	PLAN_LIMITS,
 	type PlanLimits,
 	PlanType,
 } from "@/factory/entities/plan.entity";
+import { ProjectEntity } from "@/factory/entities/project.entity";
 import { TemplatesEntity } from "@/factory/entities/templates.entity";
 import { UserEntity } from "@/factory/entities/users.entity";
 import { WebhookEntity } from "@/factory/entities/webhook.entity";
@@ -12,6 +14,7 @@ import { InjectRepository } from "@/factory/typeorm";
 import { Cache } from "@/utils/services/redis/cacheService";
 import { cached } from "@/utils/helpers/cache";
 import { CacheKeys, CacheTTL } from "@/utils/types/cache";
+import { ANALYTICS_EVENTS } from "@/utils/services/kafka/topics";
 import type { Repository } from "typeorm";
 
 class PlanService {
@@ -21,6 +24,8 @@ class PlanService {
 		private readonly webhookRepo: Repository<WebhookEntity>,
 		private readonly notificationRepo: Repository<NotificationEntity>,
 		private readonly templateRepo: Repository<TemplatesEntity>,
+		private readonly projectRepo: Repository<ProjectEntity>,
+		private readonly notificationLogRepo: Repository<NotificationLogEntity>,
 	) {}
 
 	/**
@@ -34,7 +39,9 @@ class PlanService {
 	 * Get the user's current plan type. Falls back to FREE.
 	 */
 	async getUserPlanType(userId: number): Promise<PlanType> {
-		return cached(
+		// Cache the raw plan + expiry (not the resolved type) so an expired paid
+		// plan downgrades to FREE the moment it expires, not up to 24h later.
+		const plan = await cached<{ plan_type: PlanType | null; plan_expires_at: string | null } | null>(
 			CacheKeys.userPlanType(userId),
 			CacheTTL.LONG,
 			async () => {
@@ -42,13 +49,37 @@ class PlanService {
 					where: { id: userId },
 					select: { id: true, plan_type: true, plan_expires_at: true },
 				});
-				if (!user) return PlanType.FREE;
-				if (user.plan_expires_at && new Date(user.plan_expires_at) < new Date()) {
-					return PlanType.FREE;
-				}
-				return user.plan_type ?? PlanType.FREE;
+				if (!user) return null;
+				return {
+					plan_type: user.plan_type ?? null,
+					plan_expires_at: user.plan_expires_at ? new Date(user.plan_expires_at).toISOString() : null,
+				};
 			},
 		);
+		if (!plan || !plan.plan_type) return PlanType.FREE;
+		if (plan.plan_expires_at && new Date(plan.plan_expires_at).getTime() <= Date.now()) {
+			return PlanType.FREE;
+		}
+		return Object.values(PlanType).includes(plan.plan_type) ? plan.plan_type : PlanType.FREE;
+	}
+
+	/**
+	 * Notifications sent by the user's projects in the current calendar month (UTC).
+	 * Source: notification_logs rows with event = notification.sent; `triggered_at`
+	 * holds the send time as a unix-ms string (13 digits until year 2286, so a
+	 * string comparison is order-correct — same approach as dashboard.service).
+	 * Rows without triggered_at are not counted.
+	 */
+	private async countSentThisMonth(userId: number): Promise<number> {
+		const now = new Date();
+		const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1).toString();
+		return this.notificationLogRepo
+			.createQueryBuilder("log")
+			.innerJoin("projects", "project", "project.unique_id = log.project_id")
+			.where("project.user_id = :userId", { userId })
+			.andWhere("log.event = :event", { event: ANALYTICS_EVENTS.NOTIFICATION_SENT })
+			.andWhere("log.triggered_at >= :monthStart", { monthStart })
+			.getCount();
 	}
 
 	/**
@@ -87,22 +118,14 @@ class PlanService {
 
 	/**
 	 * Check if notifications can be sent for a project (monthly quota).
-	 * Sums total_sent across all projects owned by the user this month.
+	 * Counts notification.sent log rows for the user's projects in the current
+	 * UTC calendar month (see countSentThisMonth).
 	 */
 	async canSendNotification(userId: number): Promise<{ allowed: boolean; current: number; max: number }> {
 		const limits = await this.getUserLimits(userId);
 		if (limits.max_notifications_per_month === -1) return { allowed: true, current: 0, max: -1 };
 
-		const result = await this.notificationRepo
-			.createQueryBuilder("n")
-			.innerJoin("n.project", "project")
-			.innerJoin("project.website", "website")
-			.innerJoin("website.user", "ws_user")
-			.where("ws_user.id = :userId", { userId })
-			.select("COALESCE(SUM(n.total_sent), 0)", "total")
-			.getRawOne();
-
-		const current = Number.parseInt(result?.total ?? "0", 10);
+		const current = await this.countSentThisMonth(userId);
 		return {
 			allowed: current < limits.max_notifications_per_month,
 			current,
@@ -144,28 +167,12 @@ class PlanService {
 			if (cached !== null) {
 				current = Number.parseInt(cached, 10);
 			} else {
-				const result = await this.notificationRepo
-					.createQueryBuilder("n")
-					.innerJoin("n.project", "project")
-					.innerJoin("project.website", "website")
-					.innerJoin("website.user", "ws_user")
-					.where("ws_user.id = :userId", { userId })
-					.select("COALESCE(SUM(n.total_sent), 0)", "total")
-					.getRawOne();
-				current = Number.parseInt(result?.total ?? "0", 10);
+				current = await this.countSentThisMonth(userId);
 				await Cache.cache.set(cacheKey, String(current), { EX: 60 });
 			}
 		} catch {
 			// Redis down — fall through to DB
-			const result = await this.notificationRepo
-				.createQueryBuilder("n")
-				.innerJoin("n.project", "project")
-				.innerJoin("project.website", "website")
-				.innerJoin("website.user", "ws_user")
-				.where("ws_user.id = :userId", { userId })
-				.select("COALESCE(SUM(n.total_sent), 0)", "total")
-				.getRawOne();
-			current = Number.parseInt(result?.total ?? "0", 10);
+			current = await this.countSentThisMonth(userId);
 		}
 
 		return {
@@ -185,14 +192,9 @@ class PlanService {
 		const limits = await this.getUserLimits(userId);
 		if (limits.max_projects === -1) return { allowed: true, current: 0, max: -1 };
 
-		const result = await this.notificationRepo
-			.createQueryBuilder("n")
-			.innerJoin("n.project", "project")
-			.where("project.user_id = :userId", { userId })
-			.select("COUNT(DISTINCT project.id)", "count")
-			.getRawOne();
-
-		const count = Number.parseInt(result?.count ?? "0", 10);
+		// Count the user's (non-deleted) projects directly — the old inner join on
+		// notifications skipped every project that had never sent anything.
+		const count = await this.projectRepo.count({ where: { user: { id: userId } } });
 		return { allowed: count < limits.max_projects, current: count, max: limits.max_projects };
 	}
 
@@ -250,4 +252,6 @@ export const planService = new PlanService(
 	InjectRepository(WebhookEntity),
 	InjectRepository(NotificationEntity),
 	InjectRepository(TemplatesEntity),
+	InjectRepository(ProjectEntity),
+	InjectRepository(NotificationLogEntity),
 );

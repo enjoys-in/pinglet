@@ -4,10 +4,8 @@ import { AuthProviderFactory } from "@/app/modules/oauth2/oauth2factory";
 import { userService } from "@/handlers/services/users.service";
 import utils from "@/utils";
 import helpers from "@/utils/helpers";
-import type {
-	GoogleAuthProviderResponse,
-	ID_TOKEN,
-} from "@/utils/interfaces/provider.interface";
+import type { GoogleAuthProvider } from "@/app/modules/oauth2/provider/GoogleAuthProvider ";
+import type { GoogleAuthProviderResponse } from "@/utils/interfaces/provider.interface";
 import { MailService } from "@/utils/services/mail/mailService";
 import { Cache } from "@/utils/services/redis/cacheService";
 import type { Request, Response } from "express";
@@ -21,6 +19,8 @@ const provider = AuthProviderFactory.createProvider(
 
 const RESET_TOKEN_PREFIX = "reset-token:";
 const RESET_TOKEN_TTL = 15 * 60; // 15 minutes
+const OAUTH_STATE_COOKIE = "oauth_state";
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 class AuthController {
 	async ResetPassword(req: Request, res: Response) {
 		try {
@@ -113,7 +113,8 @@ class AuthController {
 			const token = helpers.GenerateToken();
 			await Cache.cache.set(`${RESET_TOKEN_PREFIX}${email}`, token, { EX: RESET_TOKEN_TTL });
 
-			const resetUrl = `${__CONFIG__.APP.APP_URL}/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
+			// The reset page lives on the dashboard, not the API.
+			const resetUrl = `${__CONFIG__.APP.DASHBOARD_URL}/reset-password?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
 			await emailSvc.SendMail({
 				to: email,
 				subject: "Reset Your Password",
@@ -147,9 +148,17 @@ class AuthController {
 
 	async Login(req: Request, res: Response) {
 		try {
+			const email = req.body?.email;
+			const password = req.body?.password;
+			// Without this, a missing email becomes `where: { email: undefined }`,
+			// which TypeORM drops — findOne would then return the FIRST user.
+			if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password) {
+				res.status(400).json({ message: "Email and password are required", result: null, success: false }).end();
+				return;
+			}
 			const is_user = await userService.getUserBy({
 				where: {
-					email: req.body.email,
+					email,
 				},
 				select: {
 					id: true,
@@ -159,19 +168,20 @@ class AuthController {
 					password: true,
 				},
 			});
-			if (!is_user) {
+			// Accounts created via Google have no password.
+			if (!is_user || !is_user.password) {
 				throw new Error("Invalid Credentials");
 			}
 			const isMatch = await utils.ComparePassword(
 				is_user.password,
-				req.body.password,
+				password,
 			);
 			if (!isMatch) {
 				throw new Error("Invalid Credentials");
 			}
 			const tokenBody = {
 				id: is_user.id,
-				email: req.body.email,
+				email: is_user.email,
 			};
 			const exp = 1000 * 60 * 60 * 24 * 30;
 			const signJWT = utils.signJWT(tokenBody, is_user.id.toString(), "30d");
@@ -263,97 +273,83 @@ class AuthController {
 				.end();
 		}
 	}
+	/**
+	 * Step 1 of Google sign-in: hand the client a Google consent URL.
+	 * A random `state` is bound to an httpOnly cookie so the callback can
+	 * reject forged/CSRF'd authorization responses. No user is authenticated
+	 * here — identity is only established in Callback from a verified id_token.
+	 */
 	async GoogleLogin(req: Request, res: Response) {
 		try {
-			const is_user = await userService.getUserBy({
-				where: {
-					email: req.body.email,
-				},
-				select: {
-					id: true,
-					email: true,
-					first_name: true,
-					last_name: true,
-					password: true,
-				},
-			});
-			if (!is_user) {
-				res
-					.json({
-						message: "Initiate Login",
-						result: {
-							redirect_uri: provider.getAuthUrl(),
-						},
-						success: false,
-					})
-					.end();
-				return;
-			}
-			const tokenBody = {
-				id: is_user.id,
-				email: req.body.email,
-			};
-			const exp = 1000 * 60 * 60 * 24 * 30;
-			const signJWT = utils.signJWT(tokenBody, is_user.id.toString(), "30d");
-			res.cookie("access_token", signJWT, {
+			const state = crypto.randomBytes(24).toString("hex");
+			res.cookie(OAUTH_STATE_COOKIE, state, {
 				httpOnly: true,
-				maxAge: exp, // 30 day
+				maxAge: OAUTH_STATE_TTL_MS,
 				secure: __CONFIG__.APP.APP_ENV !== "DEV",
 				sameSite: "lax",
-				expires: new Date(Date.now() + exp),
 			});
-
 			res
 				.json({
-					message: "Logged In",
-					result: {
-						id: tokenBody.id,
-						email: is_user.email,
-						first_name: is_user.first_name,
-						last_name: is_user.last_name,
-					},
+					message: "Initiate Login",
+					result: { redirect_uri: provider.getAuthUrl(state) },
 					success: true,
 				})
 				.end();
 		} catch (error: any) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
 			res
 				.json({
-					message: "Something went wrong",
+					message: error instanceof Error ? error.message : "Something went wrong",
 					result: null,
 					success: false,
 				})
 				.end();
 		}
 	}
+	/**
+	 * Step 2 of Google sign-in: exchange the code, verify the id_token with
+	 * Google's keys, then find-or-create the user and issue our session cookie.
+	 */
 	async Callback(req: Request, res: Response) {
 		try {
 			const code = req.query?.code;
-			if (!code) {
+			const state = req.query?.state;
+			if (!code || typeof code !== "string") {
 				throw new Error("Auth Code not found");
 			}
-			const token = await provider.handleCallback<GoogleAuthProviderResponse>(
-				code as string,
+			const expectedState = req.cookies?.[OAUTH_STATE_COOKIE];
+			res.clearCookie(OAUTH_STATE_COOKIE);
+			if (!expectedState || typeof state !== "string" || state !== expectedState) {
+				throw new Error("Invalid or expired login attempt. Please try again.");
+			}
+			const token = await provider.handleCallback<GoogleAuthProviderResponse>(code);
+			if (!token?.id_token) {
+				throw new Error("Google did not return an identity token");
+			}
+			const profile = await (provider as GoogleAuthProvider).verifyIdToken(
+				token.id_token,
 			);
-			const decodedToken = utils.decodeToken(token.access_token) as ID_TOKEN;
-			const is_user = await userService.findUser(decodedToken.email);
+			if (!profile.email_verified) {
+				throw new Error("Your Google email address is not verified");
+			}
+			const email = profile.email.toLowerCase();
+			const is_user = await userService.findUser(email);
 			const tokenBody = {
 				id: 0,
-				email: decodedToken.email,
+				email,
 			};
+			let first_name = profile.given_name || profile.name || null;
+			let last_name = profile.family_name || null;
 			if (is_user) {
 				tokenBody.id = is_user.id;
+				first_name = is_user.first_name ?? first_name;
+				last_name = is_user.last_name ?? last_name;
 			} else {
 				const user = await userService.createUser({
-					first_name: decodedToken.name,
-					last_name: decodedToken.family_name || decodedToken.given_name,
-					email: decodedToken.email,
-					password: await utils.HashPassword(decodedToken.sub),
+					first_name: first_name ?? undefined,
+					last_name: last_name ?? undefined,
+					email,
+					// OAuth-only account: random, never-disclosed password.
+					password: await utils.HashPassword(crypto.randomBytes(32).toString("hex")),
 				});
 				tokenBody.id = user.id;
 			}
@@ -372,23 +368,17 @@ class AuthController {
 					message: "OK",
 					result: {
 						id: tokenBody.id,
-						email: decodedToken.email,
-						first_name: decodedToken.name,
-						last_name: decodedToken.family_name || decodedToken.given_name,
+						email,
+						first_name,
+						last_name,
 					},
 					success: true,
 				})
 				.end();
 		} catch (error: any) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
 			res
 				.json({
-					message: "Something went wrong",
+					message: error instanceof Error ? error.message : "Something went wrong",
 					result: null,
 					success: false,
 				})

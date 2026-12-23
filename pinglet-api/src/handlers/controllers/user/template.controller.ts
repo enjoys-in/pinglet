@@ -1,18 +1,57 @@
 import { TemplateCategoryEntity } from "@/factory/entities/template-category.entity";
+import type { TemplatesEntity } from "@/factory/entities/templates.entity";
 import { UserEntity } from "@/factory/entities/users.entity";
+import { InjectRepository } from "@/factory/typeorm";
 import { getMistralCompletion } from "@/handlers/services/ai/mysteral";
 import { templateService } from "@/handlers/services/template.service";
 import { cached, invalidateCache } from "@/utils/helpers/cache";
+import {
+	HttpError,
+	NotFoundError,
+	parseIntId,
+	requireUserId,
+	sendError,
+} from "@/utils/helpers/ownership";
 import { CacheInvalidation, CacheKeys, CacheTTL } from "@/utils/types/cache";
 import type { Request, Response } from "express";
+import { IsNull } from "typeorm";
+
+/** Category must be a system category (user IS NULL) or one of the caller's. Returns its id. */
+async function assertUsableCategory(value: unknown, userId: number): Promise<number> {
+	const categoryId = parseIntId(typeof value === "number" ? value : String(value ?? ""));
+	if (!categoryId) throw new HttpError(400, "Invalid category_id");
+	const ok = await InjectRepository(TemplateCategoryEntity).exists({
+		where: [
+			{ id: categoryId, user: IsNull() },
+			{ id: categoryId, user: { id: userId } },
+		],
+	});
+	if (!ok) throw new NotFoundError("Template category not found");
+	return categoryId;
+}
+
+/** Optional parent template: must be the caller's own or a system template. Returns its id or null. */
+async function assertUsableParent(value: unknown, userId: number): Promise<number | null> {
+	if (value === undefined || value === null || value === "") return null;
+	const raw = typeof value === "object" ? (value as any).id : value;
+	const parentId = parseIntId(typeof raw === "number" ? raw : String(raw ?? ""));
+	if (!parentId) throw new HttpError(400, "Invalid parent");
+	const ok = await templateService.existsFor(parentId, userId);
+	if (!ok) throw new NotFoundError("Parent template not found");
+	return parentId;
+}
 
 class TemplateController {
 	async getTemplates(req: Request, res: Response) {
 		try {
+			const userId = requireUserId(req.user?.id);
+			// Only the caller's own templates plus system templates (user IS NULL).
 			const websites = await cached(
-				CacheKeys.templates(),
+				CacheKeys.userTemplates(userId),
 				CacheTTL.LONG,
-				() => templateService.getAllTemplates(),
+				() => templateService.getAllTemplates({
+					where: [{ user: { id: userId } }, { user: IsNull() }],
+				}),
 			);
 			res
 				.json({
@@ -22,23 +61,14 @@ class TemplateController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error);
 		}
 	}
 	async createTemplate(req: Request, res: Response) {
 		try {
+			const userId = requireUserId(req.user?.id);
+			const categoryId = await assertUsableCategory(req.body?.category_id, userId);
+			const parentId = await assertUsableParent(req.body?.parent, userId);
 			const result = await getMistralCompletion(
 				JSON.stringify(req.body.raw_text),
 			);
@@ -49,8 +79,8 @@ class TemplateController {
 			};
 			const category = new TemplateCategoryEntity();
 			const userEntity = new UserEntity();
-			userEntity.id = req.user?.id;
-			category.id = req.body.category_id;
+			userEntity.id = userId;
+			category.id = categoryId;
 			const finalResult =
 				typeof parsedResult.result === "object" && parsedResult.result !== null
 					? parsedResult.result.function
@@ -62,10 +92,10 @@ class TemplateController {
 				name: req.body.name,
 				user: userEntity,
 				description: req.body.description,
-				parent: req.body?.parent || null,
+				parent: parentId ? ({ id: parentId } as TemplatesEntity) : null,
 				variables: parsedResult.variables,
 			});
-			await invalidateCache(CacheInvalidation.template(req.user?.id!));
+			await invalidateCache(CacheInvalidation.template(userId, undefined, [categoryId]));
 			res
 				.status(201)
 				.json({
@@ -75,32 +105,20 @@ class TemplateController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.status(400)
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.status(500)
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error, 400);
 		}
 	}
 
 	async getTemplateById(req: Request, res: Response) {
 		try {
-			const { id } = req.params;
+			const userId = requireUserId(req.user?.id);
+			const id = parseIntId(req.params.id);
+			if (!id) throw new NotFoundError("Template not found");
 			const template = await cached(
-				CacheKeys.template(+id),
+				CacheKeys.template(userId, id),
 				CacheTTL.LONG,
 				() => templateService.getTemplateByOpts({
-				where: { id: +id, user: { id: req.user?.id } },
+				where: { id, user: { id: userId } },
 				select: {
 					id: true,
 					name: true,
@@ -130,7 +148,7 @@ class TemplateController {
 			}),
 			);
 			if (!template) {
-				throw new Error("Template not found");
+				throw new NotFoundError("Template not found");
 			}
 			res
 				.json({
@@ -140,27 +158,29 @@ class TemplateController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.status(400)
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.status(500)
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error, 400);
 		}
 	}
 
 	async updateTemplate(req: Request, res: Response) {
 		try {
-			const { id } = req.params;
+			const userId = requireUserId(req.user?.id);
+			const id = parseIntId(req.params.id);
+			if (!id) throw new NotFoundError("Template not found");
+			// Only the owner may edit; system templates (user IS NULL) are read-only.
+			const existing = await templateService.getTemplateByOpts({
+				where: { id, user: { id: userId } },
+				select: { id: true, category: { id: true } },
+				relations: { category: true },
+			});
+			if (!existing) throw new NotFoundError("Template not found");
+			const categoryId =
+				req.body?.category_id !== undefined
+					? await assertUsableCategory(req.body.category_id, userId)
+					: existing.category?.id;
+			const parentId = await assertUsableParent(req.body?.parent, userId);
+			if (parentId === id) throw new HttpError(400, "A template cannot be its own parent");
+
 			const result = await getMistralCompletion(
 				JSON.stringify(req.body.raw_text),
 			);
@@ -169,29 +189,27 @@ class TemplateController {
 				result: string | { function: string };
 				variables: string[];
 			};
-			const category = new TemplateCategoryEntity();
-			const userEntity = new UserEntity();
-			userEntity.id = req.user?.id;
-			category.id = req.body.category_id;
 			const finalResult =
 				typeof parsedResult.result === "object" && parsedResult.result !== null
 					? parsedResult.result.function
 					: parsedResult.result;
 
-			const updatedTemplate = await templateService.updateTemplate(+id, {
+			// `user` is intentionally NOT part of the update — ownership never changes.
+			const updatedTemplate = await templateService.updateTemplateForUser(id, userId, {
 				name: req.body.name,
 				description: req.body.description,
-				category: category,
-				user: userEntity,
-				parent: req.body?.parent || null,
+				...(categoryId ? { category: { id: categoryId } as TemplateCategoryEntity } : {}),
+				parent: parentId ? ({ id: parentId } as TemplatesEntity) : null,
 				variables: parsedResult.variables,
 				raw_text: req.body.raw_text,
 				compiled_text: finalResult,
 			});
-			if (updatedTemplate.affected === 0) {
-				throw new Error("Template not found");
+			if (!updatedTemplate.affected) {
+				throw new NotFoundError("Template not found");
 			}
-			await invalidateCache(CacheInvalidation.template(req.user?.id!, +id));
+			await invalidateCache(
+				CacheInvalidation.template(userId, id, [existing.category?.id, categoryId].filter(Boolean) as number[]),
+			);
 
 			res
 				.json({
@@ -201,36 +219,32 @@ class TemplateController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.status(400)
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.status(500)
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error, 400);
 		}
 	}
 
 	async deleteTemplate(req: Request, res: Response) {
 		try {
-			const { id } = req.params;
-			const deleted = await templateService.deleteTemplate(+id);
-			if (!deleted) {
+			const userId = requireUserId(req.user?.id);
+			const id = parseIntId(req.params.id);
+			const existing = id
+				? await templateService.getTemplateByOpts({
+						where: { id, user: { id: userId } },
+						select: { id: true, category: { id: true } },
+						relations: { category: true },
+					})
+				: null;
+			const deleted = existing ? await templateService.deleteTemplateForUser(existing.id, userId) : null;
+			if (!existing || !deleted?.affected) {
 				res
 					.status(404)
 					.json({ message: "Template not found", result: null, success: false })
 					.end();
 				return;
 			}
-			await invalidateCache(CacheInvalidation.template(req.user?.id!, +id));
+			await invalidateCache(
+				CacheInvalidation.template(userId, existing.id, existing.category?.id ? [existing.category.id] : []),
+			);
 			res
 				.json({
 					message: "Template deleted successfully",
@@ -239,21 +253,7 @@ class TemplateController {
 				})
 				.end();
 		} catch (error) {
-			if (error instanceof Error) {
-				res
-					.status(400)
-					.json({ message: error.message, result: null, success: false })
-					.end();
-				return;
-			}
-			res
-				.status(500)
-				.json({
-					message: "Something went wrong",
-					result: null,
-					success: false,
-				})
-				.end();
+			sendError(res, error, 400);
 		}
 	}
 }

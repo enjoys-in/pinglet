@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { createHash } from "node:crypto";
 import { visitorActivityService } from "@handlers/services/visitor-activity.service";
 import { sessionRecordingService } from "@handlers/services/session-recording.service";
+import { findOwnedProject } from "@/utils/helpers/ownership";
 
 class ActivityController {
 	/**
@@ -71,11 +72,18 @@ class ActivityController {
 	 */
 	getActivityStats = async (req: Request, res: Response) => {
 		try {
-			const projectId = req.query.projectId as string;
+			let projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
 			if (!projectId) {
 				res.status(400).json({ message: "Missing projectId", success: false });
 				return;
 			}
+			// Owner check; continue with the canonical unique_id (callers may pass the numeric id).
+			const owned = await findOwnedProject(projectId, req.user?.id, { select: { id: true, unique_id: true } });
+			if (!owned) {
+				res.status(404).json({ message: "Project not found", success: false });
+				return;
+			}
+			projectId = owned.unique_id;
 
 			const [stats, topPages, avgDuration, uniqueVisitors] = await Promise.all([
 				visitorActivityService.getActivityStats(projectId),
@@ -99,13 +107,20 @@ class ActivityController {
 	 */
 	getActivityEvents = async (req: Request, res: Response) => {
 		try {
-			const projectId = req.query.projectId as string;
+			let projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
 			const limit = Math.min(Number(req.query.limit) || 50, 100);
 			const offset = Number(req.query.offset) || 0;
 			if (!projectId) {
 				res.status(400).json({ message: "Missing projectId", success: false });
 				return;
 			}
+			// Owner check; continue with the canonical unique_id (callers may pass the numeric id).
+			const owned = await findOwnedProject(projectId, req.user?.id, { select: { id: true, unique_id: true } });
+			if (!owned) {
+				res.status(404).json({ message: "Project not found", success: false });
+				return;
+			}
+			projectId = owned.unique_id;
 
 			const events = await visitorActivityService.getActivityByProject(projectId, limit, offset);
 			res.json({ message: "OK", success: true, result: events });
@@ -119,11 +134,19 @@ class ActivityController {
 	 */
 	getVisitorActivity = async (req: Request, res: Response) => {
 		try {
-			const { projectId, visitorId } = req.query as { projectId: string; visitorId: string };
+			let projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
+			const visitorId = typeof req.query.visitorId === "string" ? req.query.visitorId : "";
 			if (!projectId || !visitorId) {
 				res.status(400).json({ message: "Missing projectId or visitorId", success: false });
 				return;
 			}
+			// Owner check; continue with the canonical unique_id (callers may pass the numeric id).
+			const owned = await findOwnedProject(projectId, req.user?.id, { select: { id: true, unique_id: true } });
+			if (!owned) {
+				res.status(404).json({ message: "Project not found", success: false });
+				return;
+			}
+			projectId = owned.unique_id;
 
 			const events = await visitorActivityService.getActivityByVisitor(projectId, visitorId);
 			res.json({ message: "OK", success: true, result: events });
@@ -137,13 +160,20 @@ class ActivityController {
 	 */
 	getSessionRecordings = async (req: Request, res: Response) => {
 		try {
-			const projectId = req.query.projectId as string;
+			let projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
 			const limit = Math.min(Number(req.query.limit) || 20, 50);
 			const offset = Number(req.query.offset) || 0;
 			if (!projectId) {
 				res.status(400).json({ message: "Missing projectId", success: false });
 				return;
 			}
+			// Owner check; continue with the canonical unique_id (callers may pass the numeric id).
+			const owned = await findOwnedProject(projectId, req.user?.id, { select: { id: true, unique_id: true } });
+			if (!owned) {
+				res.status(404).json({ message: "Project not found", success: false });
+				return;
+			}
+			projectId = owned.unique_id;
 
 			const [recordings, count] = await Promise.all([
 				sessionRecordingService.getRecordings(projectId, limit, offset),
@@ -161,7 +191,8 @@ class ActivityController {
 	getSessionRecording = async (req: Request, res: Response) => {
 		try {
 			const recording = await sessionRecordingService.getRecordingById(req.params.id);
-			if (!recording) {
+			// Owner check: the recording's project must belong to the caller (same 404 as missing).
+			if (!recording || !(await findOwnedProject(recording.project_id, req.user?.id, { select: { id: true } }))) {
 				res.status(404).json({ message: "Recording not found", success: false });
 				return;
 			}
@@ -176,7 +207,12 @@ class ActivityController {
 	 */
 	deleteSessionRecording = async (req: Request, res: Response) => {
 		try {
-			await sessionRecordingService.deleteRecording(req.params.id);
+			const recording = await sessionRecordingService.getRecordingMeta(req.params.id);
+			if (!recording || !(await findOwnedProject(recording.project_id, req.user?.id, { select: { id: true } }))) {
+				res.status(404).json({ message: "Recording not found", success: false });
+				return;
+			}
+			await sessionRecordingService.deleteRecording(recording.id);
 			res.json({ message: "OK", success: true });
 		} catch (error) {
 			res.json({ message: "Failed to delete recording", success: false }).end();

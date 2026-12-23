@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { unsubscribeAnalyticsService } from "@handlers/services/unsubscribe-analytics.service";
+import { findOwnedProject } from "@/utils/helpers/ownership";
 
 class UnsubscribeAnalyticsController {
 	/**
@@ -7,11 +8,17 @@ class UnsubscribeAnalyticsController {
 	 */
 	getReasonBreakdown = async (req: Request, res: Response) => {
 		try {
-			const projectId = req.query.projectId as string;
+			let projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
 			if (!projectId) {
 				res.status(400).json({ message: "Missing projectId", success: false });
 				return;
 			}
+			const owned = await findOwnedProject(projectId, req.user?.id, { select: { id: true, unique_id: true } });
+			if (!owned) {
+				res.status(404).json({ message: "Project not found", success: false });
+				return;
+			}
+			projectId = owned.unique_id;
 			const breakdown = await unsubscribeAnalyticsService.getReasonBreakdown(projectId);
 			res.json({ message: "OK", success: true, result: breakdown });
 		} catch (error) {
@@ -24,12 +31,18 @@ class UnsubscribeAnalyticsController {
 	 */
 	getUnsubscribeTrend = async (req: Request, res: Response) => {
 		try {
-			const projectId = req.query.projectId as string;
+			let projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
 			const days = Math.min(Number(req.query.days) || 30, 90);
 			if (!projectId) {
 				res.status(400).json({ message: "Missing projectId", success: false });
 				return;
 			}
+			const owned = await findOwnedProject(projectId, req.user?.id, { select: { id: true, unique_id: true } });
+			if (!owned) {
+				res.status(404).json({ message: "Project not found", success: false });
+				return;
+			}
+			projectId = owned.unique_id;
 			const trend = await unsubscribeAnalyticsService.getTrend(projectId, days);
 			res.json({ message: "OK", success: true, result: trend });
 		} catch (error) {
@@ -42,13 +55,19 @@ class UnsubscribeAnalyticsController {
 	 */
 	getLogs = async (req: Request, res: Response) => {
 		try {
-			const projectId = req.query.projectId as string;
+			let projectId = typeof req.query.projectId === "string" ? req.query.projectId : "";
 			const limit = Math.min(Number(req.query.limit) || 50, 100);
 			const offset = Number(req.query.offset) || 0;
 			if (!projectId) {
 				res.status(400).json({ message: "Missing projectId", success: false });
 				return;
 			}
+			const owned = await findOwnedProject(projectId, req.user?.id, { select: { id: true, unique_id: true } });
+			if (!owned) {
+				res.status(404).json({ message: "Project not found", success: false });
+				return;
+			}
+			projectId = owned.unique_id;
 			const logs = await unsubscribeAnalyticsService.getUnsubscribeLogs(projectId, limit, offset);
 			res.json({ message: "OK", success: true, result: logs });
 		} catch (error) {

@@ -1,6 +1,6 @@
 import { WidgetEntity } from "@/factory/entities/widget.entity";
 import { InjectRepository } from "@/factory/typeorm";
-import type { DeepPartial, FindManyOptions, Repository } from "typeorm";
+import type { DeepPartial, FindManyOptions, FindOptionsWhere, Repository } from "typeorm";
 class WidgetServiceImpl {
 	constructor(private readonly widgetRepo: Repository<WidgetEntity>) {
 		this.widgetRepo = widgetRepo;
@@ -17,6 +17,19 @@ class WidgetServiceImpl {
 	}
 	getWidgetByWidgetId(widgetId: string) {
 		return this.widgetRepo.findOneBy({ widget_id: widgetId });
+	}
+	/**
+	 * Owner-scoped lookup by numeric id OR the public widget_id token.
+	 * Returns null for anything not owned by `userId` (same as "not found").
+	 */
+	findOwnedWidget(idOrWidgetId: unknown, userId: number) {
+		if (typeof idOrWidgetId !== "string" || !idOrWidgetId || idOrWidgetId.length > 128) {
+			return Promise.resolve(null);
+		}
+		const owner = { user: { id: userId } };
+		const where: FindOptionsWhere<WidgetEntity>[] = [{ widget_id: idOrWidgetId, ...owner }];
+		if (/^\d{1,15}$/.test(idOrWidgetId)) where.push({ id: Number(idOrWidgetId), ...owner });
+		return this.widgetRepo.findOne({ where });
 	}
 	getWidgetsByUserId(id: number) {
 		return this.widgetRepo.find({ where: { user: { id } } });

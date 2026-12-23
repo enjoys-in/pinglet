@@ -3,6 +3,7 @@ import { flowService } from "@/handlers/services/flow.service";
 import { FlowStatus } from "@/factory/entities/flow.entity";
 import { cached, invalidateCache } from "@/utils/helpers/cache";
 import { CacheInvalidation, CacheKeys, CacheTTL } from "@/utils/types/cache";
+import { findOwnedProject } from "@/utils/helpers/ownership";
 
 class FlowController {
 	// ─── List all flows ───
@@ -26,7 +27,7 @@ class FlowController {
 			const userId = req.user?.id as number;
 			const { id } = req.params;
 			const flow = await cached(
-				CacheKeys.flow(id),
+				CacheKeys.flow(userId, id),
 				CacheTTL.MEDIUM,
 				() => flowService.findOne(id, userId),
 			);
@@ -50,11 +51,21 @@ class FlowController {
 				res.status(400).json({ message: "name and projectId are required", result: null, success: false }).end();
 				return;
 			}
+			if (status !== undefined && !Object.values(FlowStatus).includes(status)) {
+				res.status(400).json({ message: `status must be one of: ${Object.values(FlowStatus).join(", ")}`, result: null, success: false }).end();
+				return;
+			}
+			// The flow's project must belong to the caller (accepts numeric id or unique_id).
+			const project = await findOwnedProject(projectId, userId, { select: { id: true, unique_id: true } });
+			if (!project) {
+				res.status(404).json({ message: "Project not found", result: null, success: false }).end();
+				return;
+			}
 
 			const flow = await flowService.create(userId, {
 				name,
 				description: description || null,
-				project_id: projectId,
+				project_id: project.unique_id,
 				nodes: nodes || [],
 				edges: edges || [],
 				status: status || FlowStatus.DRAFT,
@@ -62,7 +73,7 @@ class FlowController {
 
 			await invalidateCache([
 				...CacheInvalidation.flow(userId),
-				...CacheInvalidation.ntfyProject(projectId),
+				...CacheInvalidation.ntfyProject(project.unique_id),
 			]);
 			res.status(201).json({ message: "Flow created", result: flow, success: true }).end();
 		} catch (error) {
@@ -76,7 +87,11 @@ class FlowController {
 			const userId = req.user?.id as number;
 			const { id } = req.params;
 			const { name, description, nodes, edges, status } = req.body;
-
+			if (status !== undefined && !Object.values(FlowStatus).includes(status)) {
+				res.status(400).json({ message: `status must be one of: ${Object.values(FlowStatus).join(", ")}`, result: null, success: false }).end();
+				return;
+			}
+			// project_id is not client-updatable here; a flow can never be moved to another user's project.
 			const flow = await flowService.update(id, userId, {
 				...(name !== undefined && { name }),
 				...(description !== undefined && { description }),

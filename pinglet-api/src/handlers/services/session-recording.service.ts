@@ -2,6 +2,9 @@ import { SessionRecordingEntity } from "@/factory/entities/session-recording.ent
 import { InjectRepository } from "@/factory/typeorm";
 import type { Repository } from "typeorm";
 
+const isUuid = (v: unknown): v is string =>
+	typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
 class SessionRecordingService {
 	constructor(
 		private readonly repo: Repository<SessionRecordingEntity>,
@@ -23,7 +26,14 @@ class SessionRecordingService {
 	}
 
 	async getRecordingById(id: string) {
+		if (!isUuid(id)) return null;
 		return this.repo.findOneBy({ id });
+	}
+
+	/** Lightweight lookup (no rrweb events) used for ownership checks. */
+	async getRecordingMeta(id: string) {
+		if (!isUuid(id)) return null;
+		return this.repo.findOne({ where: { id }, select: ["id", "project_id"] });
 	}
 
 	async getRecordingsByVisitor(projectId: string, visitorId: string) {

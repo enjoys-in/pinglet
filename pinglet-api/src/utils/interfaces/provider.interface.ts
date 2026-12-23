@@ -2,7 +2,7 @@ export type AuthProvidersList = "google" | "facebook" | "github";
 export type RepoProvidersList = "gitlab" | "bitbucket" | "github";
 
 export interface IAuthProvider {
-	getAuthUrl(): string;
+	getAuthUrl(state?: string): string;
 	handleCallback<T>(code: string): Promise<T>;
 	refreshToken<T>(refresh_token: string): Promise<T>;
 }

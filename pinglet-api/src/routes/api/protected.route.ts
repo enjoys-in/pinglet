@@ -20,6 +20,7 @@ import {
 import { checkPlanQuota, requireFeature } from "@/middlewares/plan.middleware";
 import { ALLOWED_NOTIFICATION_EVENTS } from "@/utils/services/kafka/topics";
 import { WebhookEvent } from "@/factory/entities/webhook.entity";
+import pushNtfyController from "@/handlers/controllers/push-ntfy.controller";
 import { Router } from "express";
 
 const router: Router = Router();
@@ -36,11 +37,16 @@ router.post("/project", checkPlanQuota("project"), ProjectController.default.cre
 router.delete("/project/:id", ProjectController.default.deleteProject);
 router.get("/project/:id", ProjectController.default.getProject);
 router.put("/project/:id", ProjectController.default.updateProject);
+// Owner-only: per-project secret key for POST /notifications/send
+router.get("/project/:id/secret", ProjectController.default.getProjectSecret);
+router.post("/project/:id/secret/rotate", ProjectController.default.rotateProjectSecret);
+// Dashboard-initiated send (JWT + ownership; no secret key in the browser)
+router.post("/project/:id/send", pushNtfyController.sendFromDashboard);
 
 // // User
 // router.use("/user", UserAuthController.default);
 // Website
-router.get("/website", WebsiteController.default.getWebsite);
+router.get("/website/:id", WebsiteController.default.getWebsite);
 router.get("/websites", WebsiteController.default.getWebsites);
 router.post("/website", WebsiteController.default.createWebsite);
 router.delete("/website/:id", WebsiteController.default.deleteWebsite);
@@ -76,17 +82,19 @@ router.get(
 	"/my-notification/:id",
 	NotificationController.default.getNotification,
 );
-router.get(
-	"/my-notifications/:project_id",
-	NotificationController.default.getNotificationsByProjectId,
-);
+// Static "/logs" must be registered before the "/:project_id" param route,
+// otherwise Express routes /my-notifications/logs with project_id = "logs".
 router.get(
 	"/my-notifications/logs",
 	NotificationController.default.getRawNotificationsByProjectId,
 );
 router.get(
+	"/my-notifications/:project_id",
+	NotificationController.default.getNotificationsByProjectId,
+);
+router.get(
 	"/my-notification/logs/:id",
-	NotificationController.default.getRawNotificationsByProjectId,
+	NotificationController.default.getRawNotification,
 );
 
 // Webhook
@@ -117,6 +125,7 @@ router.get("/dashboard/stats", DashboardController.default.getStats);
 router.get("/dashboard/notifications-chart", DashboardController.default.getNotificationsChart);
 router.get("/dashboard/rates-chart", DashboardController.default.getRatesChart);
 router.get("/dashboard/subscribers", DashboardController.default.getSubscribers);
+router.get("/dashboard/recent-notifications", DashboardController.default.getRecentNotifications);
 
 // Analytics
 router.get("/analytics/delivery-overview", AnalyticsController.default.getDeliveryOverview);
@@ -143,7 +152,9 @@ router.get("/sessions/:id", ActivityController.default.getSessionRecording);
 router.delete("/sessions/:id", ActivityController.default.deleteSessionRecording);
 
 // Notification Inbox
-router.get("/inbox", InboxController.default.getInbox);
+// GET /inbox is shadowed by the public SDK route in routes/api/index.ts (registered
+// first), so the dashboard reads its inbox from /dashboard-inbox.
+router.get("/dashboard-inbox", InboxController.default.getInbox);
 router.put("/inbox/:id/read", InboxController.default.markAsRead);
 router.put("/inbox/read-all", InboxController.default.markAllAsRead);
 router.delete("/inbox/:id", InboxController.default.deleteFromInbox);
