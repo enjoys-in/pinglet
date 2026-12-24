@@ -111,9 +111,10 @@ JWT_SECRET=your-secret-key
 VAPID_PUBLIC_KEY=your-vapid-public-key
 VAPID_PRIVATE_KEY=your-vapid-private-key
 
-# pinglet-dashboard/.env
-NEXT_PUBLIC_API_URL=http://localhost:8888
-NEXT_PUBLIC_DASHBOARD_URL=http://localhost:3000
+# pinglet-dashboard/.env — read at runtime, not build time (see lib/runtime-config.ts)
+APP_ENV=DEV                      # DEV always uses http://localhost:8888
+BASE_URL=https://api.example.com # API origin for non-DEV environments
+APP_URL=http://localhost:3000
 ```
 
 ### 3. Run
