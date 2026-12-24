@@ -20,7 +20,6 @@ const PingletWidget = () => {
     } catch { }
 
     return (
-        
         <Script
             type="module"
             crossOrigin="anonymous"
