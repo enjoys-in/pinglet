@@ -15,8 +15,10 @@ const metrics = [
 export default function LogosSection() {
   return (
     <section aria-label="Social proof" className="border-y bg-surface">
-      <Container className="grid gap-10 py-12 lg:grid-cols-[1fr_1.2fr] lg:items-center lg:gap-16">
-        <div>
+      {/* minmax(0,…) + min-w-0: the marquee track is w-max (every logo twice), and a plain
+          1fr column grows to fit it, widening the whole page by ~1200px. */}
+      <Container className="grid grid-cols-1 gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-center lg:gap-16">
+        <div className="min-w-0">
           <p className="eyebrow mb-5">Built for indie hackers &amp; growing startups</p>
           <div className="relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)]">
             <ul className="animate-marquee flex w-max items-center gap-12">

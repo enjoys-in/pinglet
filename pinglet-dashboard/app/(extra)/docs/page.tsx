@@ -442,7 +442,7 @@ const PingletDocs = () => {
                                         <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">1</div>
                                         <div className="w-px flex-1 bg-border/50 my-2" />
                                     </div>
-                                    <div className="flex-1 pb-6">
+                                    <div className="min-w-0 flex-1 pb-6">
                                         <h3 className="font-semibold text-foreground mb-2">Create a Project</h3>
                                         <p className="text-sm text-muted-foreground mb-3">
                                             Sign up at Pinglet, create a project, and register your website domain. You&apos;ll get a <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">project_id</code> and <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">pinglet_id</code>.
@@ -455,7 +455,7 @@ const PingletDocs = () => {
                                         <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold">2</div>
                                         <div className="w-px flex-1 bg-border/50 my-2" />
                                     </div>
-                                    <div className="flex-1 pb-6">
+                                    <div className="min-w-0 flex-1 pb-6">
                                         <h3 className="font-semibold text-foreground mb-2">Add Script Tags</h3>
                                         <p className="text-sm text-muted-foreground mb-3">
                                             Add the Pinglet SDK to your HTML, before the closing <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">&lt;/body&gt;</code> tag.
