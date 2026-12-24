@@ -18,6 +18,15 @@ export const __config = Object.freeze({
     get BASE_URL() {
       return rc().BASE_URL
     },
+    /**
+     * Base for API requests. In the browser this is "" so calls go to the
+     * same-origin proxy (app/api/v1/[...path]) and the session cookie stays
+     * first-party; on the server it is the API itself. Use BASE_URL for URLs
+     * shown to users (SDK snippets, widget embeds).
+     */
+    get REQUEST_BASE_URL() {
+      return typeof window === "undefined" ? rc().BASE_URL : ""
+    },
     get API_URL() {
       return `${rc().BASE_URL}/api/v1`
     },

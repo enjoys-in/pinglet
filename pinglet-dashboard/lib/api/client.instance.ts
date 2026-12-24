@@ -7,7 +7,8 @@ import { LogoutUser } from '@/components/server-actions/handleLogoutUser';
 const security = new Security();
 
 const instance = axios.create({
-    baseURL: __config.APP.BASE_URL,
+    // Same-origin proxy in the browser (see constants/config.ts REQUEST_BASE_URL).
+    baseURL: __config.APP.REQUEST_BASE_URL,
     withCredentials: true,
     // Prevent requests from hanging forever when the backend is slow/unreachable.
     timeout: 30000,
