@@ -1,7 +1,6 @@
 "use client";
 import { __config } from "@/constants/config";
 import Script from "next/script";
-import React from "react";
 
 const PingletWidget = () => {
     const PID =
@@ -21,6 +20,7 @@ const PingletWidget = () => {
     } catch { }
 
     return (
+        
         <Script
             type="module"
             crossOrigin="anonymous"
@@ -30,8 +30,11 @@ const PingletWidget = () => {
             data-project-id={PID}
             // data-testimonials="false"
             data-templates="1"
-            data-pinglet-id="94b00f277a7a8c12a233e39d3e4f5a6b7"
+            data-pinglet-id="BLTiMxJVA2V0fFRXEJ1UZV-zVMxpRuYSmzeMF0WSP33Dd-wlQ-mzUqBb_gGKbrZiCeDsQsK6DJ4LCGop0zkekOE"
             data-checksum="sha384-bt2+37hfBbS8dxEUfbyk7QYPqeaSU/22+ZdVPh3xC1lMUeTKGl1UPg6wjiW0EkkN"
+            // Browsers refuse cross-origin service workers; app/pinglet-sw.js serves a
+            // same-origin one that importScripts() the API's worker.
+            data-sw-path="/pinglet-sw.js"
 
         />
     );

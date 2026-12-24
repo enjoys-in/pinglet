@@ -773,7 +773,7 @@ export default function PlaygroundPage() {
               <Card className="shadow-sm">
                 <CardContent className="p-6">
                   <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2"><Layers className="w-4 h-4 text-primary" /> All Button Actions</h3>
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto [contain:inline-size]">
                     <table className="w-full text-xs">
                       <thead><tr className="border-b text-left text-muted-foreground"><th className="pb-2 pr-3 font-medium">Action</th><th className="pb-2 pr-3 font-medium">Required</th><th className="pb-2 font-medium">Behavior</th></tr></thead>
                       <tbody className="divide-y">

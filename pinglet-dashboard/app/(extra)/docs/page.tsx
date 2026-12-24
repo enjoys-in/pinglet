@@ -485,7 +485,7 @@ const PingletDocs = () => {
                             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Script Tag Attributes</h2>
                             <p className="text-muted-foreground mb-6">Reference for all <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">data-*</code> attributes on the SDK script tag.</p>
                             <div className="rounded-xl border bg-card shadow-xs p-6">
-                                <div className="overflow-x-auto">
+                                <div className="overflow-x-auto [contain:inline-size]">
                                     <table className="w-full text-sm">
                                         <thead>
                                             <tr className="border-b border-border/50 text-left">
@@ -559,7 +559,7 @@ const PingletDocs = () => {
 
                                     <div className="rounded-xl border bg-card shadow-xs p-5">
                                         <h4 className="text-sm font-semibold text-foreground mb-3">Body Fields</h4>
-                                        <div className="overflow-x-auto">
+                                        <div className="overflow-x-auto [contain:inline-size]">
                                             <table className="w-full text-xs">
                                                 <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Field</th><th className="pb-2 pr-4 font-medium text-foreground">Required</th><th className="pb-2 font-medium text-foreground">Notes</th></tr></thead>
                                                 <tbody className="divide-y divide-border/30">
@@ -605,7 +605,7 @@ const PingletDocs = () => {
 
                                 <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Body Fields</h4>
-                                    <div className="overflow-x-auto">
+                                    <div className="overflow-x-auto [contain:inline-size]">
                                         <table className="w-full text-xs">
                                             <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Field</th><th className="pb-2 pr-4 font-medium text-foreground">Required</th><th className="pb-2 font-medium text-foreground">Notes</th></tr></thead>
                                             <tbody className="divide-y divide-border/30">
@@ -665,7 +665,7 @@ const PingletDocs = () => {
 
                                 <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">Data Fields</h4>
-                                    <div className="overflow-x-auto">
+                                    <div className="overflow-x-auto [contain:inline-size]">
                                         <table className="w-full text-xs">
                                             <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Field</th><th className="pb-2 pr-4 font-medium text-foreground">Required</th><th className="pb-2 font-medium text-foreground">Notes</th></tr></thead>
                                             <tbody className="divide-y divide-border/30">
@@ -902,7 +902,7 @@ const PingletDocs = () => {
                                     <BookOpen className="w-4 h-4 text-primary" />
                                     <h3 className="text-sm font-semibold text-foreground">All Button Actions</h3>
                                 </div>
-                                <div className="overflow-x-auto">
+                                <div className="overflow-x-auto [contain:inline-size]">
                                     <table className="w-full text-xs">
                                         <thead>
                                             <tr className="border-b border-border/50 text-left text-muted-foreground">
@@ -1154,7 +1154,7 @@ const PingletDocs = () => {
                         <section data-section="button-actions" className="scroll-mt-24">
                             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Button Actions Reference</h2>
                             <div className="rounded-xl border bg-card shadow-xs p-6">
-                                <div className="overflow-x-auto">
+                                <div className="overflow-x-auto [contain:inline-size]">
                                     <table className="w-full text-sm">
                                         <thead>
                                             <tr className="border-b border-border/50 text-left">
@@ -1191,7 +1191,7 @@ const PingletDocs = () => {
                                 Customize notification appearance and behavior per-request using the <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs">overrides</code> object.
                             </p>
                             <div className="rounded-xl border bg-card shadow-xs p-6">
-                                <div className="overflow-x-auto">
+                                <div className="overflow-x-auto [contain:inline-size]">
                                     <table className="w-full text-sm">
                                         <thead>
                                             <tr className="border-b border-border/50 text-left">
@@ -1332,7 +1332,7 @@ const PingletDocs = () => {
                             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-foreground mb-4">Dark Mode</h2>
                             <p className="text-muted-foreground mb-6">The SDK supports 3 theme modes.</p>
                             <div className="rounded-xl border bg-card shadow-xs p-5">
-                                <div className="overflow-x-auto">
+                                <div className="overflow-x-auto [contain:inline-size]">
                                     <table className="w-full text-sm">
                                         <thead><tr className="border-b border-border/50 text-left"><th className="pb-3 pr-4 font-medium text-foreground">Mode</th><th className="pb-3 font-medium text-foreground">Behavior</th></tr></thead>
                                         <tbody className="divide-y divide-border/30 text-xs">
@@ -1408,7 +1408,7 @@ const PingletDocs = () => {
                                 </div>
                                 <div className="rounded-xl border bg-card shadow-xs p-5">
                                     <h4 className="text-sm font-semibold text-foreground mb-3">API Error Responses</h4>
-                                    <div className="overflow-x-auto">
+                                    <div className="overflow-x-auto [contain:inline-size]">
                                         <table className="w-full text-xs">
                                             <thead><tr className="border-b border-border/50 text-left"><th className="pb-2 pr-4 font-medium text-foreground">Code</th><th className="pb-2 font-medium text-foreground">Meaning</th></tr></thead>
                                             <tbody className="divide-y divide-border/30">

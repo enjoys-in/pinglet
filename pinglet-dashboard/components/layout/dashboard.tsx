@@ -11,9 +11,9 @@ export default function DashboardLayout({
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset className="bg-surface">
+      <SidebarInset className="min-w-0 bg-surface">
         <HeaderBar />
-        <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] w-full max-w-[1440px] flex-1 flex-col gap-6 p-4 md:p-6 lg:px-8">{children}</div>
+        <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] w-full max-w-[1440px] min-w-0 flex-1 flex-col gap-6 p-4 md:p-6 lg:px-8">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   )

@@ -12,7 +12,7 @@ function Cell({ value }: { value: string | boolean }) {
 export function PricingComparison() {
   const highlight = comparisonPlans.indexOf("Professional")
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card shadow-xs">
+    <div className="overflow-x-auto [contain:inline-size] rounded-xl border bg-card shadow-xs">
       <table className="w-full min-w-[640px] border-collapse text-left">
         <caption className="sr-only">Compare Pinglet plans</caption>
         <thead>
