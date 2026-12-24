@@ -3,6 +3,7 @@ import axios, { AxiosResponse } from 'axios'
 import { Security } from '../security';
 import { ApiResponse } from '../types';
 import { LogoutUser } from '@/components/server-actions/handleLogoutUser';
+import { clearCachedFetches } from '@/lib/use-cached-fetch';
 
 const security = new Security();
 
@@ -48,6 +49,7 @@ instance.interceptors.response.use(
             !redirectingToLogin
         ) {
             redirectingToLogin = true
+            clearCachedFetches()
             // Drop the stale cookie first, otherwise the proxy bounces /auth/login back to /u/*.
             await LogoutUser().catch(() => false)
             const next = encodeURIComponent(window.location.pathname + window.location.search)

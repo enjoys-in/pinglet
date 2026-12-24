@@ -1,23 +1,21 @@
+"use client"
+
 import Link from "next/link"
+import { useParams } from "next/navigation"
 import { Video } from "lucide-react"
-import serverAxios from "@/lib/api/server.instance"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/dashboard/empty-state"
+import { useCachedFetch } from "@/lib/use-cached-fetch"
+import { fetchApiResult } from "../../_lib/page-data"
 import { ReplayClient } from "./_components/replay-client"
+import Loading from "./loading"
 
-async function fetchSession(id: string) {
-  try {
-    const { data } = await serverAxios.get('/api/v1/sessions/' + id)
-    return data?.result ?? null
-  } catch {
-    return null
-  }
-}
+/** Cache-first: instant on revisit, refreshed in the background (see useCachedFetch). */
+export default function SessionReplayPage() {
+  const { id } = useParams<{ id: string }>()
+  const { data: session, error, version } = useCachedFetch(`session:${id}`, () => fetchApiResult<any>('/api/v1/sessions/' + id))
 
-export default async function SessionReplayPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const session = await fetchSession(id)
-
+  if (!session && !error) return <Loading />
   if (!session) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -36,5 +34,5 @@ export default async function SessionReplayPage({ params }: { params: Promise<{ 
     )
   }
 
-  return <ReplayClient session={session} />
+  return <ReplayClient key={version} session={session} />
 }

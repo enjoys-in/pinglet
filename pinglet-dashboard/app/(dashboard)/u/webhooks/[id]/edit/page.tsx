@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { API } from "@/lib/api/handler";
 import type { WebhookResponse } from "@/lib/interfaces/webhook.interface";
 import { buildWebhookConfig, TRIGGER_TYPES, WebhookForm, type WebhookFormValues } from "../../_components/webhook-form";
+import { invalidateCachedFetch } from "@/lib/use-cached-fetch";
 
 type TriggerType = WebhookFormValues["triggerType"];
 
@@ -73,6 +74,7 @@ export default function EditWebhookPage({ params }: { params: Promise<{ id: stri
             });
             if (!data.success) throw new Error(data.message || "Failed to update webhook");
             toast({ title: "Webhook updated", description: "Your changes have been saved." });
+            invalidateCachedFetch(`webhook:${id}`);
             router.push(`/u/webhooks/${id}`);
             router.refresh();
         } catch (err: any) {

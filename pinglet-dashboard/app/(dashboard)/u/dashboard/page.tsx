@@ -1,13 +1,17 @@
-import serverAxios from "@/lib/api/server.instance"
+"use client"
+
+import { instance } from "@/lib/api/client.instance"
+import { useCachedFetch } from "@/lib/use-cached-fetch"
 import DashboardClient from "./_components/dashboard-client"
+import Loading from "./loading"
 
 async function fetchDashboardData() {
   const [statsRes, notifChartRes, ratesChartRes, subscribersRes, recentRes] = await Promise.allSettled([
-    serverAxios.get('/api/v1/dashboard/stats'),
-    serverAxios.get('/api/v1/dashboard/notifications-chart?period=weekly'),
-    serverAxios.get('/api/v1/dashboard/rates-chart?period=weekly'),
-    serverAxios.get('/api/v1/dashboard/subscribers?limit=10'),
-    serverAxios.get('/api/v1/dashboard/recent-notifications?limit=10'),
+    instance.get('/api/v1/dashboard/stats'),
+    instance.get('/api/v1/dashboard/notifications-chart?period=weekly'),
+    instance.get('/api/v1/dashboard/rates-chart?period=weekly'),
+    instance.get('/api/v1/dashboard/subscribers?limit=10'),
+    instance.get('/api/v1/dashboard/recent-notifications?limit=10'),
   ])
 
   const recent = recentRes.status === 'fulfilled' && recentRes.value.data?.success
@@ -24,8 +28,9 @@ async function fetchDashboardData() {
   }
 }
 
-export default async function DashboardPage() {
-  const data = await fetchDashboardData()
-
-  return <DashboardClient initialData={data} />
+/** Cache-first: instant on revisit, refreshed in the background (see useCachedFetch). */
+export default function DashboardPage() {
+  const { data, version } = useCachedFetch("dashboard", fetchDashboardData)
+  if (!data) return <Loading />
+  return <DashboardClient key={version} initialData={data} />
 }

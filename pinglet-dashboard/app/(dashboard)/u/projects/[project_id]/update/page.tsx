@@ -1,24 +1,23 @@
-import React from 'react'
-import { ApiResponse } from '@/lib/types'
-import serverAxios from '@/lib/api/server.instance'
-import { ProjectDetailsResponse } from '@/lib/interfaces/project.interface'
+"use client"
+
+import { useParams } from 'next/navigation'
+import { useCachedFetch } from '@/lib/use-cached-fetch'
+import { projectDetailKey, fetchProjectDetail } from '../../../_lib/page-data'
  
 import { UpdateProjectForm } from './_components/updateForm'
 import { AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/dashboard/empty-state'
+import Loading from './loading'
 
-const page = async ({ params }: any) => {
-  try {
-    const { project_id } = await params as { project_id: string }
-    const { data } = await serverAxios.get<ApiResponse<ProjectDetailsResponse>>('/api/v1/project/' + project_id)
-
-    if (!data.success || !data.result) {
-      throw new Error(data.message || "Failed to fetch project details")
-    }
-    return <UpdateProjectForm project={data.result} />
-  } catch (error) {
+/** Cache-first: instant on revisit, refreshed in the background (see useCachedFetch). */
+const Page = () => {
+  const { project_id } = useParams<{ project_id: string }>()
+  const { data: project, error, version } = useCachedFetch(projectDetailKey(project_id), () => fetchProjectDetail(project_id))
+  if (!project && !error) return <Loading />
+  if (project) return <UpdateProjectForm key={version} project={project} />
+  {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <EmptyState
@@ -37,4 +36,4 @@ const page = async ({ params }: any) => {
   }
 }
 
-export default page
+export default Page

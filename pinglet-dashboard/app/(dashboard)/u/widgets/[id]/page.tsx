@@ -1,7 +1,11 @@
+"use client"
+
 import React from 'react'
 import { WidgetForm } from '../_components/WidgetForm'
-import serverAxios from '@/lib/api/server.instance'
-import { ApiResponse } from '@/lib/types'
+import { useParams } from 'next/navigation'
+import { useCachedFetch } from '@/lib/use-cached-fetch'
+import { fetchApiResult } from '../../_lib/page-data'
+import Loading from './loading'
 import { Widget } from '@/lib/interfaces/widget.interface'
 import Link from 'next/link'
 import { AlertTriangle, ArrowLeft } from 'lucide-react'
@@ -19,13 +23,15 @@ const backButton = (
   </Button>
 )
 
-const page = async ({ params }: any) => {
-  const { id } = await params
-  try {
-    const { data } = await serverAxios.get<ApiResponse<Widget>>('/api/v1/widget/' + id)
-    if (!data.success) {
-      throw new Error(data.message)
-    }
+/** Cache-first: instant on revisit, refreshed in the background (see useCachedFetch). */
+const Page = () => {
+  const { id } = useParams<{ id: string }>()
+  const { data: widget, error, version } = useCachedFetch(`widget:${id}`, () =>
+    fetchApiResult<Widget>('/api/v1/widget/' + id),
+  )
+  if (!widget && !error) return <Loading />
+  if (widget) {
+    const data = { result: widget }
     return (
       <div className="flex flex-col gap-6">
         <PageHeader
@@ -40,10 +46,11 @@ const page = async ({ params }: any) => {
           actions={backButton}
         />
         {/* Use the numeric id for PUT /widget/:id */}
-        <WidgetForm data={data.result.data} widgetId={String(data.result.id)} />
+        <WidgetForm key={version} data={data.result.data} widgetId={String(data.result.id)} />
       </div>
     )
-  } catch (error) {
+  }
+  {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader eyebrow="Widgets" title="Edit widget" actions={backButton} />
@@ -58,4 +65,4 @@ const page = async ({ params }: any) => {
 
 }
 
-export default page
+export default Page

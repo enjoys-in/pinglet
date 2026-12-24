@@ -1,3 +1,5 @@
+"use client"
+
 import { DeliveryOverviewChart } from './_components/DeliveryOverviewChart'
 import { EngagementRatesChart } from './_components/EngagementRatesChart'
 import { NotificationTypesChart } from './_components/NotificationTypesChart'
@@ -5,18 +7,20 @@ import { ProjectSubscriberTrendsChart } from './_components/ProjectSubscriberTre
 import { RequestsOverviewChart } from './_components/RequestsOverviewChart'
 import { SubscriberGrowthChart } from './_components/SubscriberGrowthChart'
 import { Activity, CheckCircle2, Construction, Send, UserPlus } from 'lucide-react'
-import serverAxios from '@/lib/api/server.instance'
+import { instance } from '@/lib/api/client.instance'
+import { useCachedFetch } from '@/lib/use-cached-fetch'
+import Loading from './loading'
 import { PageHeader } from '@/components/dashboard/page-header'
 import { StatCard } from '@/components/dashboard/stat-card'
 
 async function fetchAnalyticsData() {
   const [delivery, engagement, types, growth, requests, trends] = await Promise.allSettled([
-    serverAxios.get('/api/v1/analytics/delivery-overview?filter=daily'),
-    serverAxios.get('/api/v1/analytics/engagement-rates?filter=daily'),
-    serverAxios.get('/api/v1/analytics/notification-types?filter=daily'),
-    serverAxios.get('/api/v1/analytics/subscriber-growth?filter=monthly'),
-    serverAxios.get('/api/v1/analytics/requests-overview?filter=daily'),
-    serverAxios.get('/api/v1/analytics/project-subscriber-trends?filter=daily'),
+    instance.get('/api/v1/analytics/delivery-overview?filter=daily'),
+    instance.get('/api/v1/analytics/engagement-rates?filter=daily'),
+    instance.get('/api/v1/analytics/notification-types?filter=daily'),
+    instance.get('/api/v1/analytics/subscriber-growth?filter=monthly'),
+    instance.get('/api/v1/analytics/requests-overview?filter=daily'),
+    instance.get('/api/v1/analytics/project-subscriber-trends?filter=daily'),
   ])
 
   return {
@@ -37,8 +41,16 @@ function sumField(rows: unknown, key: string): number | null {
 
 const fmt = (n: number | null) => (n === null ? '—' : n.toLocaleString())
 
-export default async function AnalyticsPage() {
-  const data = await fetchAnalyticsData()
+type AnalyticsData = Awaited<ReturnType<typeof fetchAnalyticsData>>
+
+/** Cache-first: instant on revisit, refreshed in the background (see useCachedFetch). */
+export default function AnalyticsPage() {
+  const { data, version } = useCachedFetch('analytics', fetchAnalyticsData)
+  if (!data) return <Loading />
+  return <AnalyticsView key={version} data={data} />
+}
+
+function AnalyticsView({ data }: { data: AnalyticsData }) {
   const hasNoData = Object.values(data).every(v => v === null)
 
   // KPI row is derived from the same responses the charts use (no extra requests).

@@ -1,7 +1,11 @@
+"use client"
+
 import { AlertCircle, Webhook, Zap, CheckCircle, XCircle, ChevronLeft, ListChecks, Settings2, Clock, Pencil } from 'lucide-react';
 import Link from 'next/link';
-import serverAxios from '@/lib/api/server.instance';
-import { ApiResponse } from '@/lib/types';
+import { useParams } from 'next/navigation';
+import { useCachedFetch } from '@/lib/use-cached-fetch';
+import { DetailSkeleton } from '@/components/dashboard/skeletons';
+import { fetchApiResult } from '../../_lib/page-data';
 import { WebhookResponse } from '@/lib/interfaces/webhook.interface';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -20,23 +24,14 @@ function formatDate(dateStr: string) {
     });
 }
 
-export default async function WebhookDetailsPage({ params }: { params: any }) {
-    const { id } = await params as { id: string };
+/** Cache-first: instant on revisit, refreshed in the background (see useCachedFetch). */
+export default function WebhookDetailsPage() {
+    const { id } = useParams<{ id: string }>();
+    const { data: webhook, error } = useCachedFetch(`webhook:${id}`, () =>
+        fetchApiResult<WebhookResponse>('/api/v1/webhook/' + id),
+    );
 
-    let webhook: WebhookResponse | null = null;
-    let error = false;
-
-    try {
-        const { data } = await serverAxios.get<ApiResponse<WebhookResponse>>('/api/v1/webhook/' + id);
-        if (data.success) {
-            webhook = data.result;
-        } else {
-            error = true;
-        }
-    } catch {
-        error = true;
-    }
-
+    if (!webhook && !error) return <DetailSkeleton />;
     if (error || !webhook) {
         return (
             <div className="flex min-h-[60vh] items-center justify-center">

@@ -1,17 +1,13 @@
-import serverAxios from "@/lib/api/server.instance"
+"use client"
+
+import { useCachedFetch } from "@/lib/use-cached-fetch"
+import { fetchProjectsList, PROJECTS_LIST_KEY } from "../_lib/page-data"
 import { ActivityClient } from "./_components/activity-client"
+import Loading from "./loading"
 
-async function fetchActivityData() {
-  const [projectsRes] = await Promise.allSettled([
-    serverAxios.get('/api/v1/projects'),
-  ])
-
-  return {
-    projects: projectsRes.status === 'fulfilled' ? projectsRes.value.data?.result : [],
-  }
-}
-
-export default async function ActivityPage() {
-  const data = await fetchActivityData()
-  return <ActivityClient projects={data.projects} />
+/** Cache-first: instant on revisit, refreshed in the background (see useCachedFetch). */
+export default function ActivityPage() {
+  const { data, version } = useCachedFetch(PROJECTS_LIST_KEY, fetchProjectsList)
+  if (!data) return <Loading />
+  return <ActivityClient key={version} projects={data} />
 }

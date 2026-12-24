@@ -35,6 +35,8 @@ import { API } from "@/lib/api/handler";
 import { showToast } from "@/components/brand-toaster/toastContainer";
 import { useRouter } from "next/navigation";
 import { refreshProjectsCache, refreshWebsitesCache } from "../../../../_lib/cache";
+import { invalidateCachedFetch } from "@/lib/use-cached-fetch";
+import { PROJECTS_LIST_KEY, projectDetailKey } from "../../../../_lib/page-data";
 
 export function UpdateProjectForm({
     project,
@@ -149,6 +151,8 @@ export function UpdateProjectForm({
             // writing a partial row (the projects list reads the cache first).
             await refreshProjectsCache();
             setSubmitStatus("success");
+            invalidateCachedFetch(projectDetailKey(String(project.id)));
+            invalidateCachedFetch(PROJECTS_LIST_KEY);
             router.push(`/u/projects/${project.id}`);
             router.refresh();
 
