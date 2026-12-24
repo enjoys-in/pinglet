@@ -40,6 +40,8 @@ const __config = {
 		APP_SECRET: env("APP_SECRET") ?? "",
 		COOKIE_SECRET: env("COOKIE_SECRET") ?? "",
 		SESSION_SECRET: env("SESSION_SECRET") ?? "",
+		/** Shared with the dashboard's /api/v1 proxy so it may pass the real client IP. */
+		DASHBOARD_PROXY_SECRET: env("DASHBOARD_PROXY_SECRET") ?? "",
 	},
 	DATABASE: {
 		DB_DIALECT: env("DB_DIALECT") ?? "postgres",

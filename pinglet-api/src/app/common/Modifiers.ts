@@ -1,4 +1,5 @@
 import { Logging } from "@/logs";
+import { trustDashboardProxy } from "@/middlewares/dashboard-proxy.middleware";
 import { AppEvents } from "@/utils/services/Events";
 import type { Application, NextFunction, Request, Response } from "express";
 import { AppLifecycleManager } from "../modules/appLifecycle";
@@ -31,6 +32,7 @@ export class Modifiers {
 		this.app.locals.title = this.title;
 		this.app.disable("x-powered-by");
 		this.app.set("trust proxy", 1);
+		this.app.use(trustDashboardProxy);
 		this.app.set("title", this.title);
 		this.app.use(this.customHeaders);
 		this.app.get("/health", (req, res) => {

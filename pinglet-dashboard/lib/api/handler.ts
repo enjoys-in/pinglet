@@ -23,26 +23,26 @@ const authHeaders = {
 
 export class API {
     static handleLogin(data: any) {
-        return axios.post<ApiResponse<LoginResponse>>(__config.APP.BASE_URL + '/api/v1/auth/login', data, {
+        return axios.post<ApiResponse<LoginResponse>>(__config.APP.REQUEST_BASE_URL + '/api/v1/auth/login', data, {
             headers: authHeaders,
-            // Required so the browser stores the httpOnly access_token cookie set cross-origin.
+            // Same-origin via the /api/v1 proxy, so the access_token cookie is first-party.
             withCredentials: true,
         })
     }
     static resetPassword(token: string, email: string, data: { password: string; confirmPassword: string }) {
         // AuthController.ResetPassword reads token/email from the JSON body, not the query string.
-        return axios.post<ApiResponse<null>>(__config.APP.BASE_URL + '/api/v1/auth/reset-password', { ...data, token, email }, {
+        return axios.post<ApiResponse<null>>(__config.APP.REQUEST_BASE_URL + '/api/v1/auth/reset-password', { ...data, token, email }, {
             headers: authHeaders,
         })
     }
     static forgetPassword(email: string) {
         // Backend route is POST /auth/forget-password and reads req.body.email.
-        return axios.post<ApiResponse<null>>(__config.APP.BASE_URL + '/api/v1/auth/forget-password', { email }, {
+        return axios.post<ApiResponse<null>>(__config.APP.REQUEST_BASE_URL + '/api/v1/auth/forget-password', { email }, {
             headers: authHeaders,
         })
     }
     static handleRegister(data: { email: string; password: string }) {
-        return axios.post<ApiResponse<LoginResponse>>(__config.APP.BASE_URL + '/api/v1/auth/register', data, {
+        return axios.post<ApiResponse<LoginResponse>>(__config.APP.REQUEST_BASE_URL + '/api/v1/auth/register', data, {
             headers: authHeaders,
             withCredentials: true,
         })
@@ -53,14 +53,14 @@ export class API {
     }
     /** Starts Google sign-in; resolves with the Google consent URL to navigate to. */
     static startGoogleLogin() {
-        return axios.post<ApiResponse<{ redirect_uri: string }>>(__config.APP.BASE_URL + '/api/v1/auth/google', {}, {
+        return axios.post<ApiResponse<{ redirect_uri: string }>>(__config.APP.REQUEST_BASE_URL + '/api/v1/auth/google', {}, {
             headers: authHeaders,
             withCredentials: true,
         })
     }
     /** Completes Google sign-in with the code/state Google redirected back with. */
     static completeGoogleLogin(code: string, state: string) {
-        return axios.get<ApiResponse<LoginResponse>>(__config.APP.BASE_URL + '/api/v1/auth/callback', {
+        return axios.get<ApiResponse<LoginResponse>>(__config.APP.REQUEST_BASE_URL + '/api/v1/auth/callback', {
             params: { code, state },
             headers: authHeaders,
             withCredentials: true,
@@ -117,7 +117,7 @@ export class API {
     }
     /** Public marketing demo: sends only to the server's DEMO_PROJECT_ID project. */
     static publicDemoNotification(data: any) {
-        return axios.post<ApiResponse<any>>(__config.APP.BASE_URL + '/api/v1/notifications/demo-send', data, { headers: authHeaders })
+        return axios.post<ApiResponse<any>>(__config.APP.REQUEST_BASE_URL + '/api/v1/notifications/demo-send', data, { headers: authHeaders })
     }
     /** Owner-only: the project's server-side secret key for POST /notifications/send. */
     static getProjectSecret(projectId: string | number) {
@@ -374,7 +374,7 @@ export class API {
     /** Public: confirms the token from the verification email. */
     static verifyEmail(token: string, email: string) {
         return axios.post<ApiResponse<{ status: import("../interfaces/auth.interface").VerifyEmailStatus } | null>>(
-            __config.APP.BASE_URL + '/api/v1/auth/verify-email',
+            __config.APP.REQUEST_BASE_URL + '/api/v1/auth/verify-email',
             { token, email },
             { headers: authHeaders },
         )
@@ -384,7 +384,7 @@ export class API {
      * (plain axios), for public pages that only want to know if someone is signed in.
      */
     static peekUserProfile() {
-        return axios.get<ApiResponse<UserProfileResponse>>(__config.APP.BASE_URL + '/api/v1/auth/profile', {
+        return axios.get<ApiResponse<UserProfileResponse>>(__config.APP.REQUEST_BASE_URL + '/api/v1/auth/profile', {
             headers: authHeaders,
             withCredentials: true,
             validateStatus: (status) => status < 500,
