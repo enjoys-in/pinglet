@@ -13,6 +13,10 @@ const APP_ENV =
 const APP_PORT = Number(env("APP_PORT")) || 7654;
 const APP_DOMAIN = env("APP_DOMAIN") ?? "localhost";
 const IS_DEV = APP_ENV === "DEV";
+/** Public URL of the dashboard (Next.js app). */
+const DASHBOARD_URL = (
+	env("DASHBOARD_URL") ?? (IS_DEV ? "http://localhost:3000" : "https://pinglet.enjoys.in")
+).replace(/\/+$/, "");
 
 const __config = {
 	APP: {
@@ -22,10 +26,7 @@ const __config = {
 		APP_DOMAIN,
 		APP_URL: IS_DEV ? `http://localhost:${APP_PORT}` : `https://${APP_DOMAIN}`,
 		/** Public URL of the dashboard (Next.js app) — used for links in emails. */
-		DASHBOARD_URL: (
-			env("DASHBOARD_URL") ??
-			(IS_DEV ? "http://localhost:3000" : "https://pinglet.enjoys.in")
-		).replace(/\/+$/, ""),
+		DASHBOARD_URL,
 		API_KEY: env("API_KEY") ?? "",
 		ALLOWED_PRIMARY_DOMAINS: env("ALLOWED_PRIMARY_DOMAINS") ?? "",
 		MAIL_TEMPLATE_PATH: env("MAIL_TEMPLATE_PATH") ?? "./src/utils/resources/",
@@ -61,6 +62,21 @@ const __config = {
 		SMTP_HOST_USER: env("SMTP_HOST_USER") ?? "",
 		SMTP_HOST_PASS: env("SMTP_HOST_PASS") ?? "",
 		SMTP_SENDER_NAME: env("SMTP_SENDER_NAME") ?? "",
+	},
+	OAUTH: {
+		GOOGLE: {
+			CLIENT_ID: env("GOOGLE_CLIENT_ID") ?? "",
+			CLIENT_SECRET: env("GOOGLE_CLIENT_SECRET") ?? "",
+			/**
+			 * Where Google sends the browser back: the dashboard's /auth/callback page,
+			 * which hands ?code&state to GET /api/v1/auth/callback. Must be listed
+			 * exactly under "Authorized redirect URIs" in Google Cloud Console.
+			 * GOOGLE_REDIRECT_URI is the old name, still read for compatibility.
+			 */
+			CALLBACK_URL: (
+				env("GOOGLE_CALLBACK_URL") ?? env("GOOGLE_REDIRECT_URI") ?? `${DASHBOARD_URL}/auth/callback`
+			).trim(),
+		},
 	},
 	CACHE: {
 		CACHE_ENABLED: env("CACHE_ENABLED") ?? "false",

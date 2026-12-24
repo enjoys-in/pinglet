@@ -10,7 +10,7 @@ import { useAuthStore } from "@/store/auth.store"
 import { AuthHeading, AuthIcon } from "../_components/auth-shell"
 
 /**
- * Google redirects here (GOOGLE_REDIRECT_URI) with ?code&state. We hand both to
+ * Google redirects here (API env GOOGLE_CALLBACK_URL) with ?code&state. We hand both to
  * the API, which verifies state + id_token and sets the session cookie.
  */
 function GoogleCallback() {

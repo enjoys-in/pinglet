@@ -1,11 +1,10 @@
 import crypto from "node:crypto";
 import { __CONFIG__ } from "@/app/config";
-import { AuthProviderFactory } from "@/app/modules/oauth2/oauth2factory";
 import { sendVerificationEmail, verifyEmailToken } from "@/handlers/services/email-verification.service";
 import { userService } from "@/handlers/services/users.service";
 import utils from "@/utils";
 import helpers from "@/utils/helpers";
-import type { GoogleAuthProvider } from "@/app/modules/oauth2/provider/GoogleAuthProvider ";
+import { GoogleAuthProvider } from "@/app/modules/oauth2/provider/GoogleAuthProvider";
 import type { GoogleAuthProviderResponse } from "@/utils/interfaces/provider.interface";
 import { MailService } from "@/utils/services/mail/mailService";
 import { Cache } from "@/utils/services/redis/cacheService";
@@ -13,12 +12,25 @@ import { clearSessionCookie, issueSessionCookie, revokeUserSessions } from "@/ut
 import { Logging } from "@/logs";
 import type { Request, Response } from "express";
 const emailSvc = MailService.createInstance();
-const provider = AuthProviderFactory.createProvider(
-	"google",
-	process.env.GOOGLE_CLIENT_ID || "test-client-id",
-	process.env.GOOGLE_CLIENT_SECRET || "test-client-secret",
-	process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/auth/callback",
-);
+/**
+ * Google sign-in provider, or null when GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+ * are not set (the Google endpoints then answer 503 instead of sending users to
+ * Google with fake credentials).
+ */
+const googleConfig = __CONFIG__.OAUTH.GOOGLE;
+const googleProvider =
+	googleConfig.CLIENT_ID && googleConfig.CLIENT_SECRET
+		? new GoogleAuthProvider(googleConfig.CLIENT_ID, googleConfig.CLIENT_SECRET, googleConfig.CALLBACK_URL)
+		: null;
+if (!googleProvider) {
+	Logging.dev("[auth] Google sign-in disabled: GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set", "alert");
+}
+
+function googleUnavailable(res: Response): boolean {
+	if (googleProvider) return false;
+	res.status(503).json({ message: "Google sign-in is not configured", result: null, success: false }).end();
+	return true;
+}
 
 const RESET_TOKEN_PREFIX = "reset-token:";
 const RESET_TOKEN_TTL = 15 * 60; // 15 minutes
@@ -279,6 +291,7 @@ class AuthController {
 	 * here — identity is only established in Callback from a verified id_token.
 	 */
 	async GoogleLogin(req: Request, res: Response) {
+		if (googleUnavailable(res)) return;
 		try {
 			const state = crypto.randomBytes(24).toString("hex");
 			res.cookie(OAUTH_STATE_COOKIE, state, {
@@ -290,7 +303,7 @@ class AuthController {
 			res
 				.json({
 					message: "Initiate Login",
-					result: { redirect_uri: provider.getAuthUrl(state) },
+					result: { redirect_uri: googleProvider!.getAuthUrl(state) },
 					success: true,
 				})
 				.end();
@@ -309,6 +322,7 @@ class AuthController {
 	 * Google's keys, then find-or-create the user and issue our session cookie.
 	 */
 	async Callback(req: Request, res: Response) {
+		if (googleUnavailable(res)) return;
 		try {
 			const code = req.query?.code;
 			const state = req.query?.state;
@@ -320,11 +334,11 @@ class AuthController {
 			if (!expectedState || typeof state !== "string" || state !== expectedState) {
 				throw new Error("Invalid or expired login attempt. Please try again.");
 			}
-			const token = await provider.handleCallback<GoogleAuthProviderResponse>(code);
+			const token = await googleProvider!.handleCallback<GoogleAuthProviderResponse>(code);
 			if (!token?.id_token) {
 				throw new Error("Google did not return an identity token");
 			}
-			const profile = await (provider as GoogleAuthProvider).verifyIdToken(
+			const profile = await googleProvider!.verifyIdToken(
 				token.id_token,
 			);
 			if (!profile.email_verified) {
