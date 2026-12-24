@@ -188,10 +188,20 @@ class ProjectController {
 				}
 			}
 
-			const data = {
+			const data: Record<string, any> = {
 				...pick(body, PROJECT_WRITABLE_FIELDS),
 				...(await resolveRelations(body, userId)),
 			};
+			// logo/banner are image URLs in varchar(255) columns: never write objects
+			// (e.g. a serialized FileList) or over-long values into them.
+			for (const key of ["logo", "banner"] as const) {
+				if (!(key in data)) continue;
+				const v = data[key];
+				if (v === null || v === "") data[key] = null;
+				else if (typeof v !== "string" || v.length > 255 || !/^https?:\/\/\S+$/i.test(v.trim())) {
+					throw new HttpError(400, `${key} must be an http(s) URL of at most 255 characters`);
+				} else data[key] = v.trim();
+			}
 			if (Object.keys(data).length > 0) {
 				const result = await projectService.updateProject(id, userId, data as any);
 				if (!result.affected) throw new NotFoundError("Project not found");

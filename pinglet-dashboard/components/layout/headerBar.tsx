@@ -42,6 +42,8 @@ const HeaderBar = () => {
                 <BreadcrumbItem className="min-w-0">
                   {isLast ? (
                     <BreadcrumbPage className="truncate font-medium">{crumb.title}</BreadcrumbPage>
+                  ) : !crumb.linkable ? (
+                    <span className="truncate">{crumb.title}</span>
                   ) : (
                     <BreadcrumbLink asChild>
                       <Link href={crumb.href} className="truncate">{crumb.title}</Link>

@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Field, FormFooter, FormSection } from "@/components/dashboard/form-section";
 
-import { FileUpload } from "./fileUpload";
 import { ProjectDetailsResponse } from "@/lib/interfaces/project.interface";
 import { TemplateCategoryResponse } from "@/lib/interfaces/template-category.interface";
 import { AllWebsitesResponse } from "@/lib/interfaces/website.interface";
@@ -101,8 +100,9 @@ export function UpdateProjectForm({
             reset({
                 name: project.name,
                 description: project.description,
-                logo: null,
-                banner: null,
+                // Keep the stored values; resetting them to null erased them on every save.
+                logo: project.logo ?? "",
+                banner: project.banner ?? "",
                 website: {
                     id: project?.website?.id,
                 },
@@ -127,8 +127,8 @@ export function UpdateProjectForm({
             const payload = {
                 name: data.name,
                 description: data.description,
-                logo: data.logo,
-                banner: data.banner,
+                logo: data.logo?.trim() || null,
+                banner: data.banner?.trim() || null,
                 is_active: data.is_active,
                 website: {
                     id: data?.website?.id,
@@ -266,33 +266,33 @@ export function UpdateProjectForm({
                 </FormSection>
 
                 {/* Media Assets */}
-                <FormSection title="Media assets" description="Logo and banner used in notification previews.">
+                <FormSection title="Media assets" description="Image URLs for the logo and banner used in notification previews.">
                     <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                        <Controller
-                            name="logo"
-                            control={control}
-                            render={({ field }) => (
-                                <FileUpload
-                                    label="Project logo"
-                                    currentFile={project.logo}
-                                    onChange={field.onChange}
-                                    error={errors.logo?.message}
-                                />
-                            )}
-                        />
-
-                        <Controller
-                            name="banner"
-                            control={control}
-                            render={({ field }) => (
-                                <FileUpload
-                                    label="Project banner"
-                                    currentFile={project.banner}
-                                    onChange={field.onChange}
-                                    error={errors.banner?.message}
-                                />
-                            )}
-                        />
+                        {(["logo", "banner"] as const).map((name) => {
+                            const value = watch(name)
+                            return (
+                                <div key={name} className="space-y-1.5">
+                                    <Label htmlFor={`project-${name}`}>{name === "logo" ? "Logo URL" : "Banner URL"}</Label>
+                                    <Input
+                                        id={`project-${name}`}
+                                        type="url"
+                                        inputMode="url"
+                                        placeholder="https://example.com/image.png"
+                                        {...register(name, {
+                                            maxLength: { value: 255, message: "Must be 255 characters or fewer" },
+                                            validate: (v) => !v || /^https?:\/\/\S+$/i.test(String(v).trim()) || "Enter a full http(s) URL",
+                                        })}
+                                    />
+                                    {errors[name]?.message && (
+                                        <p className="text-xs font-medium text-destructive">{String(errors[name]?.message)}</p>
+                                    )}
+                                    {typeof value === "string" && /^https?:\/\//i.test(value) && (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img src={value} alt={`${name} preview`} className="mt-2 max-h-24 rounded-md border object-contain" />
+                                    )}
+                                </div>
+                            )
+                        })}
                     </div>
                 </FormSection>
 

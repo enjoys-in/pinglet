@@ -88,10 +88,16 @@ const SEGMENT_LABELS: Record<string, string> = {
   prebuilt: "Prebuilt",
 }
 
+/**
+ * Intermediate paths that have no page of their own (only sub-pages), so their
+ * crumb must not link anywhere. Patterns match the full crumb href.
+ */
+const NON_PAGE_PATHS = [/^\/u\/flows\/[^/]+$/]
+
 /** Human-friendly breadcrumb trail for a /u/* path. Opaque ids are shortened. */
 export function breadcrumbsFor(pathname: string) {
   const segments = pathname.split("/").filter(Boolean)
-  const crumbs: { title: string; href: string }[] = []
+  const crumbs: { title: string; href: string; linkable: boolean }[] = []
   segments.forEach((segment, index) => {
     if (index === 0 && segment === "u") return
     const href = "/" + segments.slice(0, index + 1).join("/")
@@ -103,7 +109,7 @@ export function breadcrumbsFor(pathname: string) {
         ? `#${segment.slice(0, 8)}`
         : segment.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
     }
-    crumbs.push({ title, href })
+    crumbs.push({ title, href, linkable: !NON_PAGE_PATHS.some((re) => re.test(href)) })
   })
   return crumbs
 }

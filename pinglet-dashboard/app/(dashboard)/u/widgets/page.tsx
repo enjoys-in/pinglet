@@ -98,7 +98,7 @@ export default function WidgetsPage() {
   }
 
   const handleCopyScript = (widgetId: string) => {
-    navigator.clipboard.writeText(`<script src="${__config.APP.BASE_URL}/api/v1/load-widget/${widgetId}"></script>`)
+    navigator.clipboard.writeText(`<script src="${__config.APP.BASE_URL}/api/v1/load-widget-v1/${widgetId}"></script>`)
     toast({
       title: "Script copied",
       description: "Widget embed script has been copied to clipboard.",

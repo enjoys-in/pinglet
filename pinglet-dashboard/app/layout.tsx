@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next"
 import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
+import { Toaster as SonnerToaster } from "@/components/ui/sonner"
 import NextTopLoader from "nextjs-toploader"
 import Script from "next/script"
 import {
@@ -275,6 +276,7 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
           <Toaster />
+          <SonnerToaster richColors closeButton />
         </ThemeProvider>
       </body>
     </html>

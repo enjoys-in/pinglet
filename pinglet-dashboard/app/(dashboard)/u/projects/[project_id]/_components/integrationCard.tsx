@@ -27,7 +27,7 @@ export const TemplateCard = ({ project }: { project: ProjectDetailsResponse }) =
             title: 'Latest Version of Pinglet Default Notifications (Recommended)',
             description: 'All Features and Customization are supported',
             
-            category: project.category.name,
+            category: project.category?.name ?? "Uncategorized",
             code: `<!-- Pinglet Default Notifications v0.0.2 -->
     <script
       type="module"

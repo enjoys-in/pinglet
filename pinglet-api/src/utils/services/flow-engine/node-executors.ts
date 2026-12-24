@@ -12,6 +12,7 @@ import { Cache } from "@/utils/services/redis/cacheService";
 import { MailService } from "@/utils/services/mail/mailService";
 import { QueueService } from "@/utils/services/queue";
 import { QUEUE_JOBS } from "@/utils/services/queue/name";
+import { deliverInPage } from "@/utils/services/sse/in-page-hub";
 
 const sendPushQueue = QueueService.createQueue("SEND_BROWSER_NOTIFICATION");
 
@@ -326,6 +327,28 @@ const executeNotification: NodeExecutor = async (node, ctx) => {
 				removeOnFail: true,
 			},
 		);
+	} else {
+		// In-page (types 0/1/2): same SSE fan-out as POST /notifications/send. It
+		// publishes over Redis, so it works from the worker process as well.
+		// Lifecycle events are deliberately not emitted: flows are triggered by
+		// them, so emitting here could loop a flow into itself.
+		const inPage: Record<string, any> = { projectId: ctx.projectId, type };
+		// Drop empty values: "" is not a valid url, and the SDK treats "" icon/logo as real.
+		const fields = Object.fromEntries(
+			Object.entries(notifPayload.body).filter(
+				([k, v]) => k !== "variant" && k !== "templateId" && v !== "" && v !== undefined && v !== null,
+			),
+		);
+		if (type === "1") {
+			if (!d.templateId) return { status: "error", error: "Template notification needs a template" };
+			// Same shape as POST /notifications/send: template_id + custom_template values.
+			inPage.template_id = String(d.templateId);
+			inPage.custom_template = fields;
+		} else {
+			inPage.body = fields;
+			if (d.variant && type === "0") inPage.variant = d.variant;
+		}
+		deliverInPage(ctx.projectId, JSON.stringify(inPage));
 	}
 
 	// Log "sent" to Kafka analytics
@@ -433,7 +456,8 @@ const executeFilter: NodeExecutor = async (node, ctx) => {
 	return {
 		status: pass ? "success" : "skipped",
 		output: { matched: pass, field, actual },
-		nextHandles: pass ? ["match"] : ["no_match"],
+		// "" also follows edges saved before the node had named outputs (continue on match).
+		nextHandles: pass ? ["match", ""] : ["no_match"],
 	};
 };
 
@@ -530,7 +554,8 @@ const executePresenceCheck: NodeExecutor = async (node, ctx) => {
 		return {
 			status: "success",
 			output: { online: isOnline, count, checkType, matched: true },
-			nextHandles: [isOnline ? "online" : "offline"],
+			// "" also follows edges saved before the node had named outputs.
+			nextHandles: [isOnline ? "online" : "offline", ""],
 		};
 	}
 
@@ -539,7 +564,7 @@ const executePresenceCheck: NodeExecutor = async (node, ctx) => {
 	return {
 		status: fallback === "skip" ? "skipped" : "success",
 		output: { online: isOnline, count, checkType, matched: false, fallback },
-		nextHandles: fallback === "skip" ? [] : [isOnline ? "online" : "offline"],
+		nextHandles: fallback === "skip" ? [] : [isOnline ? "online" : "offline", ""],
 	};
 };
 

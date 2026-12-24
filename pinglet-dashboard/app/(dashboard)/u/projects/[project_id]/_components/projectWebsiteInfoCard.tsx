@@ -87,7 +87,10 @@ const ProjectWebsiteInfoCard = ({
             </SectionCard>
 
             {/* Category Information */}
-            <SectionCard title="Category" icon={Folder} actions={<StatusBadge status={category.is_active ? "active" : "inactive"} />}>
+            <SectionCard title="Category" icon={Folder} actions={category ? <StatusBadge status={category.is_active ? "active" : "inactive"} /> : undefined}>
+                {!category ? (
+                    <p className="text-[13px] text-muted-foreground">No category assigned. Pick one in project settings.</p>
+                ) : (
                 <div className="space-y-3">
                     <PropertyList
                         items={[
@@ -99,6 +102,7 @@ const ProjectWebsiteInfoCard = ({
                         <p className="text-[13px] leading-relaxed text-muted-foreground">{category.description}</p>
                     )}
                 </div>
+                )}
             </SectionCard>
 
             {/* Quick Actions */}

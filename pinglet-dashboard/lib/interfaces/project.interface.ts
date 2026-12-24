@@ -3,8 +3,8 @@ export interface ProjectDetailsResponse {
   name: string;
   unique_id: string;
   description: null;
-  logo: null;
-  banner: null;
+  logo: string | null;
+  banner: string | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
