@@ -7,7 +7,7 @@ import type { Metadata } from "next"
  */
 export const SITE_URL = (
   // Dynamic lookup: read from the runtime environment, never inlined at build.
-  process.env["SITE_URL"] || process.env["NEXT_PUBLIC_SITE_URL"] || "https://pinglet.enjoys.in"
+  process.env["SITE_URL"] || "https://pinglet.enjoys.in"
 ).replace(/\/+$/, "")
 
 export const SITE_NAME = "Pinglet"

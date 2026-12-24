@@ -9,6 +9,7 @@ import {
 	OneToOne,
 	PrimaryGeneratedColumn,
 	UpdateDateColumn,
+	type Relation,
 } from "typeorm";
 import { Plan, PlanType } from "./plan.entity";
 import { UserSettingsEntity } from "./user-settings.entity";
@@ -78,7 +79,7 @@ export class UserEntity {
 
 	@OneToOne(() => UserSettingsEntity)
 	@JoinColumn({ name: "settings_id" })
-	settings!: UserSettingsEntity;
+	settings!: Relation<UserSettingsEntity>;
 
 	@OneToMany(
 		() => WebsiteEntity,

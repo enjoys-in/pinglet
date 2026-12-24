@@ -7,8 +7,8 @@
  * - Browser: reads window.__PINGLET_CONFIG__, injected by /runtime-config.js
  *   (app/runtime-config.js/route.ts) via a beforeInteractive <Script> in the root layout.
  *
- * Variable names are unprefixed (APP_ENV, BASE_URL, …). Legacy NEXT_PUBLIC_* names
- * are still read as a fallback so existing .env files keep working.
+ * Variable names are unprefixed (APP_ENV, BASE_URL, …). Do not use NEXT_PUBLIC_*:
+ * Next inlines those into the bundle at build time, which is what this avoids.
  *
  * NOTE: everything here is delivered to the browser. API_KEY / APP_SECRET are
  * client identifiers for the API gateway, not user secrets — real auth is the
@@ -37,7 +37,7 @@ declare global {
 /** Dynamic key access so the bundler never inlines a build-time value. */
 function env(name: string): string | undefined {
   if (typeof process === "undefined" || !process.env) return undefined
-  const value = process.env[name] ?? process.env[`NEXT_PUBLIC_${name}`]
+  const value = process.env[name]
   return value === undefined || value === "" ? undefined : value
 }
 
